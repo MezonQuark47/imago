@@ -1,0 +1,19 @@
+{
+  "name": "New Penny",
+  "description": "Small coppers fight each other for the best stone in the sun. This one won.",
+  "image": "https://mezonquark47.github.io/imago/art/kaleidoscope/12-l.webp",
+  "attributes": [
+    {
+      "trait_type": "Color",
+      "value": "Copper"
+    },
+    {
+      "trait_type": "Pattern",
+      "value": "Spotted"
+    },
+    {
+      "trait_type": "Wings",
+      "value": "Brushfoot"
+    }
+  ]
+}

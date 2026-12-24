@@ -1,0 +1,19 @@
+{
+  "name": "Fault Line",
+  "description": "Two colors and the crack between them.",
+  "image": "https://mezonquark47.github.io/imago/art/under-glass/4-l.webp",
+  "attributes": [
+    {
+      "trait_type": "Color",
+      "value": "Rainbow"
+    },
+    {
+      "trait_type": "Subject",
+      "value": "Band"
+    },
+    {
+      "trait_type": "Taken from",
+      "value": "Oil Slick"
+    }
+  ]
+}

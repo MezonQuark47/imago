@@ -1,0 +1,19 @@
+{
+  "name": "Orchid",
+  "description": "Visits one flower only, and dresses for it.",
+  "image": "https://mezonquark47.github.io/imago/art/kaleidoscope/21-l.webp",
+  "attributes": [
+    {
+      "trait_type": "Color",
+      "value": "Violet"
+    },
+    {
+      "trait_type": "Pattern",
+      "value": "Plain"
+    },
+    {
+      "trait_type": "Wings",
+      "value": "Birdwing"
+    }
+  ]
+}

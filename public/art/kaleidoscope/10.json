@@ -1,0 +1,19 @@
+{
+  "name": "Rosewater",
+  "description": "The color of a room with the curtains drawn on a bright morning.",
+  "image": "https://mezonquark47.github.io/imago/art/kaleidoscope/10-l.webp",
+  "attributes": [
+    {
+      "trait_type": "Color",
+      "value": "Pink"
+    },
+    {
+      "trait_type": "Pattern",
+      "value": "Veined"
+    },
+    {
+      "trait_type": "Wings",
+      "value": "Swallowtail"
+    }
+  ]
+}

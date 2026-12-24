@@ -1,0 +1,19 @@
+{
+  "name": "Piano",
+  "description": "Black keys, white keys, and one red note at the end.",
+  "image": "https://mezonquark47.github.io/imago/art/kaleidoscope/22-l.webp",
+  "attributes": [
+    {
+      "trait_type": "Color",
+      "value": "White"
+    },
+    {
+      "trait_type": "Pattern",
+      "value": "Striped"
+    },
+    {
+      "trait_type": "Wings",
+      "value": "Swallowtail"
+    }
+  ]
+}

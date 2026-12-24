@@ -1,0 +1,19 @@
+{
+  "name": "Ember Line",
+  "description": "Where the fire stops. Every scale has decided for itself.",
+  "image": "https://mezonquark47.github.io/imago/art/under-glass/2-l.webp",
+  "attributes": [
+    {
+      "trait_type": "Color",
+      "value": "Orange"
+    },
+    {
+      "trait_type": "Subject",
+      "value": "Edge"
+    },
+    {
+      "trait_type": "Taken from",
+      "value": "Ember"
+    }
+  ]
+}

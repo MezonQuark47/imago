@@ -1,0 +1,19 @@
+{
+  "name": "Monsoon",
+  "description": "Green the way a wet forest is green: gold on one side, black on the other.",
+  "image": "https://mezonquark47.github.io/imago/art/kaleidoscope/6-l.webp",
+  "attributes": [
+    {
+      "trait_type": "Color",
+      "value": "Green"
+    },
+    {
+      "trait_type": "Pattern",
+      "value": "Banded"
+    },
+    {
+      "trait_type": "Wings",
+      "value": "Birdwing"
+    }
+  ]
+}

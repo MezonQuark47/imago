@@ -1,0 +1,19 @@
+{
+  "name": "Emperor",
+  "description": "Brown, until it turns two degrees. Then the whole oak goes quiet.",
+  "image": "https://mezonquark47.github.io/imago/art/kaleidoscope/13-l.webp",
+  "attributes": [
+    {
+      "trait_type": "Color",
+      "value": "Violet"
+    },
+    {
+      "trait_type": "Pattern",
+      "value": "Banded"
+    },
+    {
+      "trait_type": "Wings",
+      "value": "Brushfoot"
+    }
+  ]
+}

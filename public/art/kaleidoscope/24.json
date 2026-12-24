@@ -1,0 +1,19 @@
+{
+  "name": "Planetarium",
+  "description": "Lie on your back in a field and wait. It is the one that moves.",
+  "image": "https://mezonquark47.github.io/imago/art/kaleidoscope/24-l.webp",
+  "attributes": [
+    {
+      "trait_type": "Color",
+      "value": "Black"
+    },
+    {
+      "trait_type": "Pattern",
+      "value": "Spotted"
+    },
+    {
+      "trait_type": "Wings",
+      "value": "Morpho"
+    }
+  ]
+}

@@ -1,0 +1,19 @@
+{
+  "name": "Third Eye",
+  "description": "It looks back, and it is smaller than a grain of sugar.",
+  "image": "https://mezonquark47.github.io/imago/art/under-glass/11-l.webp",
+  "attributes": [
+    {
+      "trait_type": "Color",
+      "value": "Teal"
+    },
+    {
+      "trait_type": "Subject",
+      "value": "Eye"
+    },
+    {
+      "trait_type": "Taken from",
+      "value": "Tidepool"
+    }
+  ]
+}

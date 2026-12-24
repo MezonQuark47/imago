@@ -1,0 +1,19 @@
+{
+  "name": "Comet",
+  "description": "Lives a week and does not eat. It has other things to do.",
+  "image": "https://mezonquark47.github.io/imago/art/kaleidoscope/18-l.webp",
+  "attributes": [
+    {
+      "trait_type": "Color",
+      "value": "Green"
+    },
+    {
+      "trait_type": "Pattern",
+      "value": "Eyed"
+    },
+    {
+      "trait_type": "Wings",
+      "value": "Sunset moth"
+    }
+  ]
+}

@@ -1,0 +1,19 @@
+{
+  "name": "Lantern",
+  "description": "Every wild garden has one. Nobody has ever managed to look at it only once.",
+  "image": "https://mezonquark47.github.io/imago/art/kaleidoscope/5-l.webp",
+  "attributes": [
+    {
+      "trait_type": "Color",
+      "value": "Yellow"
+    },
+    {
+      "trait_type": "Pattern",
+      "value": "Striped"
+    },
+    {
+      "trait_type": "Wings",
+      "value": "Swallowtail"
+    }
+  ]
+}

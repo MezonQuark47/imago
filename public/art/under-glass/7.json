@@ -1,0 +1,19 @@
+{
+  "name": "Halo",
+  "description": "The largest eye in the drawer. Two hundred scales across.",
+  "image": "https://mezonquark47.github.io/imago/art/under-glass/7-l.webp",
+  "attributes": [
+    {
+      "trait_type": "Color",
+      "value": "Brown"
+    },
+    {
+      "trait_type": "Subject",
+      "value": "Eye"
+    },
+    {
+      "trait_type": "Taken from",
+      "value": "Owl"
+    }
+  ]
+}

@@ -1,0 +1,19 @@
+{
+  "name": "Saffron",
+  "description": "Tastes terrible, by all accounts. Hence the color.",
+  "image": "https://mezonquark47.github.io/imago/art/kaleidoscope/16-l.webp",
+  "attributes": [
+    {
+      "trait_type": "Color",
+      "value": "Yellow"
+    },
+    {
+      "trait_type": "Pattern",
+      "value": "Veined"
+    },
+    {
+      "trait_type": "Wings",
+      "value": "Morpho"
+    }
+  ]
+}

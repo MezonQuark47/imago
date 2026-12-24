@@ -1,0 +1,19 @@
+{
+  "name": "Night Swim",
+  "description": "Flies at dusk above the tree line, where the last of the light is still going.",
+  "image": "https://mezonquark47.github.io/imago/art/kaleidoscope/4-l.webp",
+  "attributes": [
+    {
+      "trait_type": "Color",
+      "value": "Teal"
+    },
+    {
+      "trait_type": "Pattern",
+      "value": "Bordered"
+    },
+    {
+      "trait_type": "Wings",
+      "value": "Swallowtail"
+    }
+  ]
+}

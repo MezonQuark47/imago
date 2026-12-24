@@ -1,0 +1,19 @@
+{
+  "name": "Ember",
+  "description": "Hibernates in attics and comes out on the first warm day, looking as if it had kept the fire going.",
+  "image": "https://mezonquark47.github.io/imago/art/kaleidoscope/2-l.webp",
+  "attributes": [
+    {
+      "trait_type": "Color",
+      "value": "Orange"
+    },
+    {
+      "trait_type": "Pattern",
+      "value": "Patched"
+    },
+    {
+      "trait_type": "Wings",
+      "value": "Brushfoot"
+    }
+  ]
+}

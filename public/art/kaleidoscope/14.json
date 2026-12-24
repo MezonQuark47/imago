@@ -1,0 +1,19 @@
+{
+  "name": "Tidepool",
+  "description": "Count the eyes. It is counting yours.",
+  "image": "https://mezonquark47.github.io/imago/art/kaleidoscope/14-l.webp",
+  "attributes": [
+    {
+      "trait_type": "Color",
+      "value": "Teal"
+    },
+    {
+      "trait_type": "Pattern",
+      "value": "Eyed"
+    },
+    {
+      "trait_type": "Wings",
+      "value": "Morpho"
+    }
+  ]
+}

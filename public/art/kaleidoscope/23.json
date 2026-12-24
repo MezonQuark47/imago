@@ -1,0 +1,19 @@
+{
+  "name": "Lichen",
+  "description": "Sits on bark with its hind wings hidden, and is not there.",
+  "image": "https://mezonquark47.github.io/imago/art/kaleidoscope/23-l.webp",
+  "attributes": [
+    {
+      "trait_type": "Color",
+      "value": "Gray"
+    },
+    {
+      "trait_type": "Pattern",
+      "value": "Marbled"
+    },
+    {
+      "trait_type": "Wings",
+      "value": "Brushfoot"
+    }
+  ]
+}

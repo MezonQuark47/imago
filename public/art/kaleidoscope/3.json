@@ -1,0 +1,19 @@
+{
+  "name": "Stained Glass",
+  "description": "Has almost no scales. You see it by its lead lines, and by what it does to the light.",
+  "image": "https://mezonquark47.github.io/imago/art/kaleidoscope/3-l.webp",
+  "attributes": [
+    {
+      "trait_type": "Color",
+      "value": "Clear"
+    },
+    {
+      "trait_type": "Pattern",
+      "value": "Glass"
+    },
+    {
+      "trait_type": "Wings",
+      "value": "Glasswing"
+    }
+  ]
+}

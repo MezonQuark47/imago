@@ -1,0 +1,19 @@
+{
+  "name": "Cinnabar",
+  "description": "Red and black, like every warning worth reading.",
+  "image": "https://mezonquark47.github.io/imago/art/kaleidoscope/20-l.webp",
+  "attributes": [
+    {
+      "trait_type": "Color",
+      "value": "Red"
+    },
+    {
+      "trait_type": "Pattern",
+      "value": "Patched"
+    },
+    {
+      "trait_type": "Wings",
+      "value": "Birdwing"
+    }
+  ]
+}

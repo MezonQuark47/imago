@@ -1,0 +1,19 @@
+{
+  "name": "Encore",
+  "description": "The one red note at the end of the piano, from the front row.",
+  "image": "https://mezonquark47.github.io/imago/art/under-glass/12-l.webp",
+  "attributes": [
+    {
+      "trait_type": "Color",
+      "value": "White"
+    },
+    {
+      "trait_type": "Subject",
+      "value": "Eye"
+    },
+    {
+      "trait_type": "Taken from",
+      "value": "Piano"
+    }
+  ]
+}

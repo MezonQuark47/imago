@@ -1,0 +1,19 @@
+{
+  "name": "Night Ferry",
+  "description": "Move, and it turns from violet to green. Nothing on the wing has changed.",
+  "image": "https://mezonquark47.github.io/imago/art/under-glass/8-l.webp",
+  "attributes": [
+    {
+      "trait_type": "Color",
+      "value": "Teal"
+    },
+    {
+      "trait_type": "Subject",
+      "value": "Vein"
+    },
+    {
+      "trait_type": "Taken from",
+      "value": "Night Swim"
+    }
+  ]
+}

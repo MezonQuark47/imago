@@ -1,0 +1,19 @@
+{
+  "name": "Harlequin",
+  "description": "Three greens and a red that should not get along.",
+  "image": "https://mezonquark47.github.io/imago/art/kaleidoscope/11-l.webp",
+  "attributes": [
+    {
+      "trait_type": "Color",
+      "value": "Lime"
+    },
+    {
+      "trait_type": "Pattern",
+      "value": "Patched"
+    },
+    {
+      "trait_type": "Wings",
+      "value": "Glasswing"
+    }
+  ]
+}

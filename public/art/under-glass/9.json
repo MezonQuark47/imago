@@ -1,0 +1,19 @@
+{
+  "name": "Hem",
+  "description": "The end of the cloth, finished by hand.",
+  "image": "https://mezonquark47.github.io/imago/art/under-glass/9-l.webp",
+  "attributes": [
+    {
+      "trait_type": "Color",
+      "value": "Pink"
+    },
+    {
+      "trait_type": "Subject",
+      "value": "Edge"
+    },
+    {
+      "trait_type": "Taken from",
+      "value": "Rosewater"
+    }
+  ]
+}

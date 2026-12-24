@@ -1,0 +1,19 @@
+{
+  "name": "Snowmelt",
+  "description": "Water, holding still for a second.",
+  "image": "https://mezonquark47.github.io/imago/art/kaleidoscope/15-l.webp",
+  "attributes": [
+    {
+      "trait_type": "Color",
+      "value": "Clear"
+    },
+    {
+      "trait_type": "Pattern",
+      "value": "Glass"
+    },
+    {
+      "trait_type": "Wings",
+      "value": "Glasswing"
+    }
+  ]
+}

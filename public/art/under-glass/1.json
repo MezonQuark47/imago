@@ -1,0 +1,19 @@
+{
+  "name": "Shore",
+  "description": "Violet runs into blue here, the way it does where a lagoon gets deep.",
+  "image": "https://mezonquark47.github.io/imago/art/under-glass/1-l.webp",
+  "attributes": [
+    {
+      "trait_type": "Color",
+      "value": "Blue"
+    },
+    {
+      "trait_type": "Subject",
+      "value": "Edge"
+    },
+    {
+      "trait_type": "Taken from",
+      "value": "Blue Hour"
+    }
+  ]
+}

@@ -1,0 +1,19 @@
+{
+  "name": "Milky Way",
+  "description": "Count the stars, then count the scales between two of them.",
+  "image": "https://mezonquark47.github.io/imago/art/under-glass/10-l.webp",
+  "attributes": [
+    {
+      "trait_type": "Color",
+      "value": "Black"
+    },
+    {
+      "trait_type": "Subject",
+      "value": "Band"
+    },
+    {
+      "trait_type": "Taken from",
+      "value": "Planetarium"
+    }
+  ]
+}

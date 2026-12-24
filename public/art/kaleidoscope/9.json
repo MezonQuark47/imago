@@ -1,0 +1,19 @@
+{
+  "name": "Oil Slick",
+  "description": "Seven colors on black, in the order that petrol and rain agreed on.",
+  "image": "https://mezonquark47.github.io/imago/art/kaleidoscope/9-l.webp",
+  "attributes": [
+    {
+      "trait_type": "Color",
+      "value": "Rainbow"
+    },
+    {
+      "trait_type": "Pattern",
+      "value": "Banded"
+    },
+    {
+      "trait_type": "Wings",
+      "value": "Sunset moth"
+    }
+  ]
+}

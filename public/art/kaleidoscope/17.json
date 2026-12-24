@@ -1,0 +1,19 @@
+{
+  "name": "Migrant",
+  "description": "Four thousand kilometres, twice, on something the weight of a paper clip.",
+  "image": "https://mezonquark47.github.io/imago/art/kaleidoscope/17-l.webp",
+  "attributes": [
+    {
+      "trait_type": "Color",
+      "value": "Orange"
+    },
+    {
+      "trait_type": "Pattern",
+      "value": "Veined"
+    },
+    {
+      "trait_type": "Wings",
+      "value": "Swallowtail"
+    }
+  ]
+}

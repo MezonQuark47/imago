@@ -1,0 +1,19 @@
+{
+  "name": "Paper Moon",
+  "description": "Mother of pearl. White from the front, and every other color from the side.",
+  "image": "https://mezonquark47.github.io/imago/art/kaleidoscope/7-l.webp",
+  "attributes": [
+    {
+      "trait_type": "Color",
+      "value": "Pearl"
+    },
+    {
+      "trait_type": "Pattern",
+      "value": "Plain"
+    },
+    {
+      "trait_type": "Wings",
+      "value": "Morpho"
+    }
+  ]
+}

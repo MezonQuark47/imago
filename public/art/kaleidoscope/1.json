@@ -1,0 +1,19 @@
+{
+  "name": "Blue Hour",
+  "description": "The blue is not a pigment. It sits in the shape of the scales and leaves when the light does.",
+  "image": "https://mezonquark47.github.io/imago/art/kaleidoscope/1-l.webp",
+  "attributes": [
+    {
+      "trait_type": "Color",
+      "value": "Blue"
+    },
+    {
+      "trait_type": "Pattern",
+      "value": "Bordered"
+    },
+    {
+      "trait_type": "Wings",
+      "value": "Morpho"
+    }
+  ]
+}

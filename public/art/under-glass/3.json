@@ -1,0 +1,19 @@
+{
+  "name": "Watchman",
+  "description": "An eye that has never seen anything and has saved its owner twice.",
+  "image": "https://mezonquark47.github.io/imago/art/under-glass/3-l.webp",
+  "attributes": [
+    {
+      "trait_type": "Color",
+      "value": "Blue"
+    },
+    {
+      "trait_type": "Subject",
+      "value": "Eye"
+    },
+    {
+      "trait_type": "Taken from",
+      "value": "Peacock"
+    }
+  ]
+}
