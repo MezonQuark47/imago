@@ -1,0 +1,36 @@
+[fmt]
+line_length = 120
+tab_width = 2
+bracket_spacing = false
+int_types = 'long'
+quote_style = 'single'
+number_underscore = 'thousands'
+multiline_func_header = 'params_first_multi'
+sort_imports = true
+
+[profile.default]
+src = 'src'
+test = 'test'
+out = 'out'
+libs = ['node_modules']
+solc_version = '0.8.33'
+evm_version = 'cancun'
+optimizer = true
+optimizer_runs = 10_000
+bytecode_hash = 'none'
+cbor_metadata = false
+remappings = [
+  '@openzeppelin/=node_modules/@openzeppelin/',
+  'forge-std/=node_modules/forge-std/src/',
+]
+
+[fuzz]
+runs = 512
+
+[invariant]
+runs = 64
+depth = 80
+fail_on_revert = false
+
+[lint]
+exclude_lints = ['mixed-case-function', 'mixed-case-variable', 'block-timestamp', 'unsafe-typecast']
