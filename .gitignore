@@ -1,0 +1,8 @@
+node_modules
+dist
+.keys
+.env*
+*.local
+contracts/out
+contracts/cache
+art/out
