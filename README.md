@@ -2,7 +2,7 @@
 
 # Imago
 
-A market for NFTs on [Quip](https://quip.network)'s test network, Aglais. Fixed prices, offers, auctions, and a place to put up your own work.
+A market for NFTs on [Quip](https://quip.network)'s test network, Aglais. Fixed and falling prices, auctions, offers, works with one copy or with thousands, and a place to put up your own.
 
 An imago is a butterfly on the day it is finished. Twenty-four of them open the market, and they are alive: they breathe, follow the pointer, and when you buy one it flies into your wallet.
 
@@ -11,10 +11,11 @@ Site: https://mezonquark47.github.io/imago/
 ## What you can do
 
 - **Buy** one piece, or fill a cart and pay for everything in one transaction. If somebody else was faster with one of them, you get the rest and the change back.
-- **Make an offer** on a piece, or on any piece of a collection. Change it in one step. Take it back whenever you want.
-- **Sell** at a fixed price or in an auction. A listed piece stays in your wallet. You see what is left after all shares before you sign.
+- **Collect a copy** of a work that has several. Each copy has its own number and can be sold again.
+- **Make an offer** on a piece, on any piece of a collection, on any copy of a work, or on any piece with a trait, such as every blue one. Change it in one step. Take it back whenever you want.
+- **Sell** at a fixed price, at a price that falls, in an auction, or to one person only. Any of them can open later, on a day and at an hour you choose. A listed piece stays in your wallet. You see what is left after all shares before you sign.
 - **Bid.** Somebody who is outbid gets the money back at once. A bid in the last ten minutes adds ten more.
-- **Create.** The picture itself is written to the chain, up to 48 KB of it, and the token reads it from there.
+- **Create.** The picture itself is written to the chain, up to 48 KB of it, and the token reads it from there. Make one, a fixed number, or as many as are wanted until a certain day.
 - **Look around** by color, trait, price and collection. Every filter is in the address, so a view can be shared. A star keeps a piece for later.
 - **Compare collections** by floor, change, offers, sales and owners, over a day, a week, a month or all time.
 - **Hear what happened** while you were away: a sale, a higher bid, an offer, an auction you won. The bell works it out from the chain, so there is nothing to sign up for.
@@ -26,6 +27,7 @@ Site: https://mezonquark47.github.io/imago/
 |---|---|
 | ![The swarm in the order of the rainbow](docs/swarm.jpg) | ![An eye on a peacock's wing, twelve times larger](docs/scales.jpg) |
 | ![A piece](docs/piece.jpg) | ![Everything for sale, by color](docs/explore.jpg) |
+| ![All fifty copies of a work, thirty of them collected](docs/copies.jpg) | ![A price on its way down](docs/falling.jpg) |
 | ![All collections with their numbers](docs/collections.jpg) | ![How it works](docs/help.jpg) |
 
 The pictures show the market on a computer of ours, with a month of made-up trading in it.
@@ -36,6 +38,7 @@ There is no model file and no texture. Wings, veins, scales, hair and light are 
 
 - **Kaleidoscope**, 24 butterflies. A group of butterflies is called a kaleidoscope.
 - **Under Glass**, 12 places on their wings, from so near that every scale can be counted.
+- **Many of a Kind**, two butterflies that never come alone: fifty Painted Ladies, and as many of First Light as are collected in the first week of 2027.
 
 ## Contracts
 
@@ -43,11 +46,13 @@ Solidity 0.8.33 with OpenZeppelin 5.6, in `contracts/src`.
 
 | Contract | What it does |
 |---|---|
-| `Market` | Listings, offers and auctions, paid in AGLS. Pays royalties (ERC-2981) and a fee of 1%. |
-| `Collection` | ERC-721 with the words and the picture on the chain. A minted work cannot be changed. |
-| `CollectionFactory` | Opens a collection for an artist in one transaction, together with its first piece. |
+| `Market` | Listings, copies, offers and auctions, paid in AGLS. Pays royalties (ERC-2981) and a fee of 1%. |
+| `Collection` | ERC-721 with the words and the picture on the chain, for single works and for copies. A minted work cannot be changed, and neither can the number of its copies. |
+| `CollectionFactory` | Opens a collection for an artist in one transaction, together with its first work. |
 | `CodeStorage` | Keeps a file as contract code, which is much cheaper than storage. |
 | `MarketApproved` | Collections opened here need no approval before a sale. A holder can take that back. |
+
+An offer for a trait names the tokens it is good for, one bit each. The market keeps only the hash of them, and whoever accepts hands them in again. A copy is minted in the moment somebody pays for it, by the collection itself, so there is nothing to give back when nobody comes.
 
 The owner can change the fee, up to 5%, name another treasury and stop new trades. The owner cannot touch pieces or money, and while trading is stopped everybody can still take back what is theirs.
 
