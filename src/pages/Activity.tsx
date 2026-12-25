@@ -1,6 +1,5 @@
 import { useEffect, useMemo, useState } from "react";
-import { isHidden } from "../market/hidden.ts";
-import { DAY } from "../market/queries.ts";
+import { DAY, shownHappenings } from "../market/queries.ts";
 import type { Happening, HappeningKind } from "../market/state.ts";
 import { useMarket } from "../market/store.ts";
 import { Button, Empty, Price, useNow } from "../ui/bits.tsx";
@@ -16,7 +15,7 @@ const GROUPS: Record<string, HappeningKind[]> = {
   listings: ["list", "unlist"],
   auctions: ["bid", "auction", "cancel"],
   offers: ["offer", "withdraw"],
-  new: ["mint", "create"],
+  new: ["publish", "mint", "create"],
 };
 const QUIET = new Set<HappeningKind>(["unlist", "withdraw", "mint"]);
 
@@ -31,7 +30,7 @@ export function ActivityPage() {
     document.title = "Activity, Imago";
   }, []);
 
-  const news = useMemo(() => state.happenings.filter((h) => !isHidden(h) && (GROUPS[show] ? GROUPS[show].includes(h.kind) : !QUIET.has(h.kind))).reverse(), [state, version, show]);
+  const news = useMemo(() => shownHappenings(state).filter((h) => (GROUPS[show] ? GROUPS[show].includes(h.kind) : !QUIET.has(h.kind))).reverse(), [state, version, show]);
   const { today, sold } = useMemo(() => {
     const sold = new Map<number, { count: number; sum: bigint }>();
     for (const sale of state.sales) {

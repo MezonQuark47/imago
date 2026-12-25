@@ -1,8 +1,8 @@
 import { type ReactNode, useEffect, useMemo, ViewTransition } from "react";
-import { faceOf, houseOf, useCard } from "../market/cards.ts";
+import { faceOf, houseOf, quickCard, useCard } from "../market/cards.ts";
 import { pathOf } from "../market/paths.ts";
-import { DAY, type Rank, rankCollections, type RankOrder, shownCollections } from "../market/queries.ts";
-import type { Collection, Piece, State } from "../market/state.ts";
+import { DAY, inOrder, itemsIn, type Rank, rankCollections, type RankOrder, shownCollections } from "../market/queries.ts";
+import type { Collection, Item, State } from "../market/state.ts";
 import { useMarket } from "../market/store.ts";
 import { Art, Empty, Icon, Price, useNow, Who, wallOf } from "../ui/bits.tsx";
 import { FloorLine } from "../ui/Charts.tsx";
@@ -60,7 +60,7 @@ export function Collections() {
 }
 
 function Row({ state, rank, now }: { state: State; rank: Rank; now: number }) {
-  const { collection, floor, change, bestOffer, traded, sales, owners, steps } = rank;
+  const { collection, size, floor, change, bestOffer, traded, sales, owners } = rank;
   const card = useCard(state, faceOf(collection)!);
   const cell = (known: unknown, children: ReactNode, otherwise = "None") => <span role="cell">{known === undefined ? <i className="none">{otherwise}</i> : children}</span>;
   return (
@@ -69,7 +69,7 @@ function Row({ state, rank, now }: { state: State; rank: Rank; now: number }) {
         <Drawer state={state} collection={collection} />
         <div>
           <h2><Link to={pathOf(collection)}>{collection.name || short(collection.address)}</Link>{houseOf(collection) && <Ours />}</h2>
-          <p>{many(collection.pieces.size, "piece")}{collection.artist && <> by <Who address={collection.artist} /></>}</p>
+          <p>{many(size, "piece")}{collection.artist && <> by <Who address={collection.artist} /></>}</p>
         </div>
       </div>
       {cell(floor, <Price value={floor!} />)}
@@ -78,7 +78,7 @@ function Row({ state, rank, now }: { state: State; rank: Rank; now: number }) {
       {cell(traded || undefined, <Price value={traded} />)}
       {cell(sales, sales)}
       {cell(owners, owners)}
-      <span role="cell"><FloorLine steps={steps} floor={floor} from={now - 30 * DAY} now={now} /></span>
+      <span role="cell"><FloorLine asks={collection.asks} from={now - 30 * DAY} now={now} /></span>
     </div>
   );
 }
@@ -87,13 +87,20 @@ const SEATS = 6;
 
 /** A few of its pieces, side by side. They make room for each other when the pointer comes near. */
 function Drawer({ state, collection }: { state: State; collection: Collection }) {
-  const cutOut = houseOf(collection)?.folder === "kaleidoscope";
-  const pieces = useMemo(() => [...collection.pieces.values()].slice(0, SEATS), [collection, collection.pieces.size]);
+  const flock = houseOf(collection)?.folder === "kaleidoscope";
+  const items = useMemo(() => inOrder(itemsIn(collection)).slice(0, SEATS), [collection, collection.pieces.size, collection.editions.size]);
+  // Where there are only a few works but several copies of each, some of the copies come along.
+  const often = items.every((item) => quickCard(state, item).cut) ? Math.ceil(SEATS / items.length) : 1;
+  const seats = items.flatMap((item) => Array.from({ length: often }, () => item));
   return (
-    <div className={cutOut ? "drawer loose" : "drawer"} aria-hidden>
-      {pieces.map((piece, i) => <span key={piece.key} style={{ "--i": i } as object}>{cutOut ? <i className="cut" style={cut(Number(piece.id))} /> : <Framed state={state} piece={piece} />}</span>)}
+    <div className={flock || often > 1 ? "drawer loose" : "drawer"} aria-hidden>
+      {seats.map((item, i) => (
+        <span key={i} style={{ "--i": i } as object}>
+          {flock ? <i className="cut" style={cut(Number(item.id))} /> : often > 1 ? <img className="cut" src={quickCard(state, item).cut} alt="" /> : <Framed state={state} piece={item} />}
+        </span>
+      ))}
     </div>
   );
 }
 
-const Framed = ({ state, piece }: { state: State; piece: Piece }) => <Art card={useCard(state, piece)} />;
+const Framed = ({ state, piece }: { state: State; piece: Item }) => <Art card={useCard(state, piece)} />;
