@@ -4,6 +4,7 @@ pragma solidity 0.8.33;
 import {CodeStorage} from '../src/CodeStorage.sol';
 import {Collection} from '../src/Collection.sol';
 import {CollectionFactory} from '../src/CollectionFactory.sol';
+import {Terms} from '../src/IEditions.sol';
 import {Market} from '../src/Market.sol';
 import {Initializable} from '@openzeppelin/contracts/proxy/utils/Initializable.sol';
 import {Base64} from '@openzeppelin/contracts/utils/Base64.sol';
@@ -127,7 +128,8 @@ contract CollectionTest is Test {
     assertTrue(made.isApprovedForAll(sara, address(market)));
     assertFalse(made.isApprovedForAll(sara, omar));
     Market.ListingInput[] memory inputs = new Market.ListingInput[](1);
-    inputs[0] = Market.ListingInput(address(made), 1, 1 ether, uint48(block.timestamp + 1 days));
+    Terms memory terms = Terms(1 ether, 1 ether, 0, 0, uint48(block.timestamp + 1 days));
+    inputs[0] = Market.ListingInput(address(made), 1, address(0), terms);
     market.list(inputs);
 
     made.setApprovalForAll(address(market), false);

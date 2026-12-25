@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 pragma solidity 0.8.33;
 
+import {IEditionMarket, IEditions, Terms} from './IEditions.sol';
 import {Ownable, Ownable2Step} from '@openzeppelin/contracts/access/Ownable2Step.sol';
 import {IERC2981} from '@openzeppelin/contracts/interfaces/IERC2981.sol';
 import {IERC721} from '@openzeppelin/contracts/token/ERC721/IERC721.sol';
@@ -9,23 +10,42 @@ import {ReentrancyGuardTransient} from '@openzeppelin/contracts/utils/Reentrancy
 import {Math} from '@openzeppelin/contracts/utils/math/Math.sol';
 
 /// @title Market
-/// @notice Fixed prices, offers and auctions for ERC-721 tokens, paid in the native coin
-contract Market is Ownable2Step, ReentrancyGuardTransient {
+/// @notice Fixed and falling prices, editions, offers and auctions for ERC-721 tokens, paid in the native coin
+contract Market is IEditionMarket, Ownable2Step, ReentrancyGuardTransient {
+  enum OfferScope {
+    Token,
+    Set,
+    Collection
+  }
+
+  enum SaleKind {
+    Listing,
+    Offer,
+    Auction,
+    Edition
+  }
+
+  // With a `buyer`, nobody else can buy. An edition has no `seller`: whoever owns the collection is paid.
   struct Listing {
     address seller;
     uint96 price;
+    uint96 endPrice;
+    uint48 start;
+    uint48 fallsUntil;
     uint48 expiry;
     uint16 feeBps;
+    address buyer;
   }
 
+  // `target` is the token, or the hash of the set of tokens that was announced with the offer.
   struct Offer {
     address maker;
     uint96 amount;
     address collection;
     uint48 expiry;
     uint16 feeBps;
-    bool anyToken;
-    uint256 tokenId;
+    OfferScope scope;
+    uint256 target;
   }
 
   struct Auction {
@@ -33,6 +53,7 @@ contract Market is Ownable2Step, ReentrancyGuardTransient {
     uint96 reserve;
     address bidder;
     uint96 bid;
+    uint48 start;
     uint48 endsAt;
     uint32 duration;
     uint16 feeBps;
@@ -41,8 +62,19 @@ contract Market is Ownable2Step, ReentrancyGuardTransient {
   struct ListingInput {
     address collection;
     uint256 tokenId;
-    uint96 price;
+    address buyer;
+    Terms terms;
+  }
+
+  // `tokens` has one bit for every token ID, starting with the lowest bit of the first byte.
+  struct OfferInput {
+    address collection;
+    OfferScope scope;
+    uint256 tokenId;
+    bytes tokens;
+    uint96 amount;
     uint48 expiry;
+    uint256 replacedOfferId;
   }
 
   struct Purchase {
@@ -56,21 +88,28 @@ contract Market is Ownable2Step, ReentrancyGuardTransient {
     uint256 tokenId;
   }
 
-  enum SaleKind {
-    Listing,
-    Offer,
-    Auction
+  struct Trade {
+    SaleKind kind;
+    address collection;
+    uint256 tokenId;
+    uint256 count;
+    address seller;
+    address buyer;
+    uint256 price;
+    uint256 feeBps;
   }
 
   uint256 public constant MAX_FEE_BPS = 500;
   uint256 public constant MAX_ROYALTY_BPS = 1000;
   uint256 public constant MAX_LIFETIME = 180 days;
   uint256 public constant MAX_AUCTION_DURATION = 30 days;
+  uint256 public constant MAX_SET_BYTES = 4096;
   uint256 public constant BID_EXTENSION = 10 minutes;
   uint256 public constant BID_INCREMENT_BPS = 500;
   uint256 public constant RESCUE_DELAY = 7 days;
 
   mapping(address collection => mapping(uint256 tokenId => Listing)) public listings;
+  mapping(address collection => mapping(uint256 editionId => Listing)) public editionListings;
   mapping(address collection => mapping(uint256 tokenId => Auction)) public auctions;
   mapping(uint256 offerId => Offer) public offers;
   mapping(address account => uint256) public owed;
@@ -80,10 +119,10 @@ contract Market is Ownable2Step, ReentrancyGuardTransient {
   uint16 public feeBps = 100;
   bool public paused;
 
-  event Listed(
-    address indexed collection, uint256 indexed tokenId, address indexed seller, uint256 price, uint256 expiry
-  );
+  event Listed(address indexed collection, uint256 indexed tokenId, address indexed seller, address buyer, Terms terms);
   event Unlisted(address indexed collection, uint256 indexed tokenId);
+  event EditionListed(address indexed collection, uint256 indexed editionId, Terms terms);
+  event EditionUnlisted(address indexed collection, uint256 indexed editionId);
   event Sold(
     address indexed collection,
     uint256 indexed tokenId,
@@ -98,14 +137,20 @@ contract Market is Ownable2Step, ReentrancyGuardTransient {
     uint256 indexed offerId,
     address indexed collection,
     address indexed maker,
+    OfferScope scope,
     uint256 tokenId,
-    bool anyToken,
+    bytes tokens,
     uint256 amount,
     uint256 expiry
   );
   event OfferClosed(uint256 indexed offerId, bool accepted);
   event AuctionStarted(
-    address indexed collection, uint256 indexed tokenId, address indexed seller, uint256 reserve, uint256 duration
+    address indexed collection,
+    uint256 indexed tokenId,
+    address indexed seller,
+    uint256 reserve,
+    uint256 start,
+    uint256 duration
   );
   event BidPlaced(
     address indexed collection, uint256 indexed tokenId, address indexed bidder, uint256 amount, uint256 endsAt
@@ -122,13 +167,16 @@ contract Market is Ownable2Step, ReentrancyGuardTransient {
   error InvalidAddress();
   error InvalidFee();
   error InvalidPrice();
-  error InvalidExpiry();
+  error InvalidTime();
   error InvalidDuration();
+  error InvalidSet();
   error NotAuthorized();
   error NotTokenOwner();
   error MarketNotApproved();
   error NotListed();
+  error NotStarted();
   error Expired();
+  error ReservedForAnother();
   error PriceIncreased();
   error InsufficientPayment();
   error NothingPurchased();
@@ -153,15 +201,14 @@ contract Market is Ownable2Step, ReentrancyGuardTransient {
   function list(ListingInput[] calldata inputs) external whenOpen {
     for (uint256 i; i < inputs.length; ++i) {
       ListingInput calldata input = inputs[i];
-      if (input.price == 0) revert InvalidPrice();
-      _requireValidExpiry(input.expiry);
       IERC721 token = IERC721(input.collection);
       if (token.ownerOf(input.tokenId) != msg.sender) revert NotTokenOwner();
       if (!token.isApprovedForAll(msg.sender, address(this)) && token.getApproved(input.tokenId) != address(this)) {
         revert MarketNotApproved();
       }
-      listings[input.collection][input.tokenId] = Listing(msg.sender, input.price, input.expiry, feeBps);
-      emit Listed(input.collection, input.tokenId, msg.sender, input.price, input.expiry);
+      Terms memory terms = _checked(input.terms);
+      listings[input.collection][input.tokenId] = _listing(msg.sender, input.buyer, terms);
+      emit Listed(input.collection, input.tokenId, msg.sender, input.buyer, terms);
     }
   }
 
@@ -196,56 +243,104 @@ contract Market is Ownable2Step, ReentrancyGuardTransient {
     return _buy(buyer, purchase, budget);
   }
 
-  function makeOffer(
+  function listEdition(address collection, uint256 editionId, Terms calldata terms) external whenOpen {
+    _requireArtist(collection);
+    Terms memory checked = _checked(terms);
+    editionListings[collection][editionId] = _listing(address(0), address(0), checked);
+    emit EditionListed(collection, editionId, checked);
+  }
+
+  function unlistEdition(address collection, uint256 editionId) external {
+    _requireArtist(collection);
+    if (editionListings[collection][editionId].price == 0) revert NotListed();
+    delete editionListings[collection][editionId];
+    emit EditionUnlisted(collection, editionId);
+  }
+
+  function buyCopies(
     address collection,
-    uint256 tokenId,
-    bool anyToken,
-    uint96 amount,
-    uint48 expiry,
-    uint256 replacedOfferId
-  ) external payable nonReentrant whenOpen returns (uint256 offerId) {
-    if (amount == 0) revert InvalidPrice();
-    if (collection.code.length == 0) revert InvalidAddress();
-    _requireValidExpiry(expiry);
+    uint256 editionId,
+    uint256 count,
+    uint96 maxPrice
+  ) external payable nonReentrant whenOpen {
+    Listing memory listing = editionListings[collection][editionId];
+    uint256 price = _priceNow(listing);
+    if (price > maxPrice) revert PriceIncreased();
+    if (count == 0) revert NothingPurchased();
+    if (msg.value < price * count) revert InsufficientPayment();
+    address artist = Ownable(collection).owner();
+    if (artist == address(0)) revert NotListed();
+    uint256 tokenId = IEditions(collection).mintCopies(msg.sender, editionId, count);
+    for (uint256 i; i < count; ++i) {
+      if (IERC721(collection).ownerOf(tokenId + i) != msg.sender) revert TransferFailed();
+    }
+    _settle(Trade(SaleKind.Edition, collection, tokenId, count, artist, msg.sender, price, listing.feeBps));
+    _send(msg.sender, msg.value - price * count);
+  }
+
+  function priceOf(address collection, uint256 tokenId) external view returns (uint256) {
+    return _priceNow(listings[collection][tokenId]);
+  }
+
+  function editionPriceOf(address collection, uint256 editionId) external view returns (uint256) {
+    return _priceNow(editionListings[collection][editionId]);
+  }
+
+  function makeOffer(OfferInput calldata input) external payable nonReentrant whenOpen returns (uint256 offerId) {
+    if (input.amount == 0) revert InvalidPrice();
+    if (input.collection.code.length == 0) revert InvalidAddress();
+    if (input.expiry <= block.timestamp || input.expiry > block.timestamp + MAX_LIFETIME) revert InvalidTime();
     uint256 funds = msg.value;
-    if (replacedOfferId != 0) funds += _closeOwnOffer(replacedOfferId);
-    if (funds < amount) revert InsufficientPayment();
-    if (anyToken) tokenId = 0;
+    if (input.replacedOfferId != 0) funds += _closeOwnOffer(input.replacedOfferId);
+    if (funds < input.amount) revert InsufficientPayment();
     offerId = ++offerCount;
-    offers[offerId] = Offer(msg.sender, amount, collection, expiry, feeBps, anyToken, tokenId);
-    emit OfferMade(offerId, collection, msg.sender, tokenId, anyToken, amount, expiry);
-    _send(msg.sender, funds - amount);
+    offers[offerId] =
+      Offer(msg.sender, input.amount, input.collection, input.expiry, feeBps, input.scope, _targetOf(input));
+    emit OfferMade(
+      offerId,
+      input.collection,
+      msg.sender,
+      input.scope,
+      input.scope == OfferScope.Token ? input.tokenId : 0,
+      input.tokens,
+      input.amount,
+      input.expiry
+    );
+    _send(msg.sender, funds - input.amount);
   }
 
   function cancelOffer(uint256 offerId) external nonReentrant {
     _send(msg.sender, _closeOwnOffer(offerId));
   }
 
-  function acceptOffer(uint256 offerId, uint256 tokenId) external nonReentrant whenOpen {
+  function acceptOffer(uint256 offerId, uint256 tokenId, bytes calldata tokens) external nonReentrant whenOpen {
     Offer memory offer = offers[offerId];
     if (offer.maker == address(0)) revert OfferNotFound();
     if (block.timestamp > offer.expiry) revert Expired();
-    if (!offer.anyToken && offer.tokenId != tokenId) revert WrongToken();
+    if (!_covers(offer, tokenId, tokens)) revert WrongToken();
     delete offers[offerId];
     emit OfferClosed(offerId, true);
     if (listings[offer.collection][tokenId].seller != address(0)) _unlist(offer.collection, tokenId);
     _transfer(offer.collection, tokenId, msg.sender, offer.maker);
-    _settle(offer.collection, tokenId, msg.sender, offer.maker, offer.amount, offer.feeBps, SaleKind.Offer);
+    _settle(Trade(SaleKind.Offer, offer.collection, tokenId, 1, msg.sender, offer.maker, offer.amount, offer.feeBps));
   }
 
   function startAuction(
     address collection,
     uint256 tokenId,
     uint96 reserve,
+    uint48 start,
     uint32 duration
   ) external nonReentrant whenOpen {
     if (reserve == 0) revert InvalidPrice();
+    if (start > block.timestamp + MAX_LIFETIME) revert InvalidTime();
     if (duration < BID_EXTENSION || duration > MAX_AUCTION_DURATION) revert InvalidDuration();
     if (auctions[collection][tokenId].seller != address(0)) revert AuctionActive();
     if (listings[collection][tokenId].seller != address(0)) _unlist(collection, tokenId);
-    auctions[collection][tokenId] = Auction(msg.sender, reserve, address(0), 0, 0, duration, feeBps);
+    start = uint48(Math.max(start, block.timestamp));
+    auctions[collection][tokenId] = Auction(msg.sender, reserve, address(0), 0, start, 0, duration, feeBps);
     _transfer(collection, tokenId, msg.sender, address(this));
-    emit AuctionStarted(collection, tokenId, msg.sender, reserve, duration);
+    emit AuctionStarted(collection, tokenId, msg.sender, reserve, start, duration);
   }
 
   function placeBid(address collection, uint256 tokenId) external payable nonReentrant whenOpen {
@@ -253,6 +348,7 @@ contract Market is Ownable2Step, ReentrancyGuardTransient {
     if (msg.value < minimum) revert BidTooLow(minimum);
     if (msg.value > type(uint96).max) revert InvalidPrice();
     Auction storage auction = auctions[collection][tokenId];
+    if (block.timestamp < auction.start) revert NotStarted();
     (address outbid, uint256 refund) = (auction.bidder, auction.bid);
     if (outbid == address(0)) {
       auction.endsAt = uint48(block.timestamp + auction.duration);
@@ -280,7 +376,9 @@ contract Market is Ownable2Step, ReentrancyGuardTransient {
     delete auctions[collection][tokenId];
     emit AuctionClosed(collection, tokenId);
     _transfer(collection, tokenId, address(this), auction.bidder);
-    _settle(collection, tokenId, auction.seller, auction.bidder, auction.bid, auction.feeBps, SaleKind.Auction);
+    _settle(
+      Trade(SaleKind.Auction, collection, tokenId, 1, auction.seller, auction.bidder, auction.bid, auction.feeBps)
+    );
   }
 
   function cancelAuction(address collection, uint256 tokenId) external nonReentrant {
@@ -343,34 +441,27 @@ contract Market is Ownable2Step, ReentrancyGuardTransient {
     emit PausedUpdated(newPaused);
   }
 
-  function _buy(address buyer, Purchase calldata purchase, uint256 budget) private returns (uint256) {
+  function _buy(address buyer, Purchase calldata purchase, uint256 budget) private returns (uint256 price) {
     (address collection, uint256 tokenId) = (purchase.collection, purchase.tokenId);
     Listing memory listing = listings[collection][tokenId];
-    if (listing.seller == address(0)) revert NotListed();
-    if (block.timestamp > listing.expiry) revert Expired();
-    if (listing.price > purchase.maxPrice) revert PriceIncreased();
-    if (listing.price > budget) revert InsufficientPayment();
+    price = _priceNow(listing);
+    if (listing.buyer != address(0) && listing.buyer != buyer) revert ReservedForAnother();
+    if (price > purchase.maxPrice) revert PriceIncreased();
+    if (price > budget) revert InsufficientPayment();
     delete listings[collection][tokenId];
     _transfer(collection, tokenId, listing.seller, buyer);
-    _settle(collection, tokenId, listing.seller, buyer, listing.price, listing.feeBps, SaleKind.Listing);
-    return listing.price;
+    _settle(Trade(SaleKind.Listing, collection, tokenId, 1, listing.seller, buyer, price, listing.feeBps));
   }
 
-  function _settle(
-    address collection,
-    uint256 tokenId,
-    address seller,
-    address buyer,
-    uint256 price,
-    uint256 agreedFeeBps,
-    SaleKind kind
-  ) private {
-    uint256 fee = price * agreedFeeBps / 10_000;
-    (address receiver, uint256 royalty) = royaltyOf(collection, tokenId, price);
-    emit Sold(collection, tokenId, buyer, seller, price, fee, royalty, kind);
-    _send(treasury, fee);
-    _send(receiver, royalty);
-    _send(seller, price - fee - royalty);
+  function _settle(Trade memory trade) private {
+    uint256 fee = trade.price * trade.feeBps / 10_000;
+    (address receiver, uint256 royalty) = royaltyOf(trade.collection, trade.tokenId, trade.price);
+    for (uint256 i; i < trade.count; ++i) {
+      emit Sold(trade.collection, trade.tokenId + i, trade.buyer, trade.seller, trade.price, fee, royalty, trade.kind);
+    }
+    _send(treasury, fee * trade.count);
+    _send(receiver, royalty * trade.count);
+    _send(trade.seller, (trade.price - fee - royalty) * trade.count);
   }
 
   // A receiver that rejects coins must not block a trade, so its share waits in `owed`.
@@ -399,6 +490,7 @@ contract Market is Ownable2Step, ReentrancyGuardTransient {
 
   function _closeOwnOffer(uint256 offerId) private returns (uint256 amount) {
     Offer storage offer = offers[offerId];
+    if (offer.maker == address(0)) revert OfferNotFound();
     if (offer.maker != msg.sender) revert NotAuthorized();
     amount = offer.amount;
     delete offers[offerId];
@@ -411,7 +503,45 @@ contract Market is Ownable2Step, ReentrancyGuardTransient {
     emit TreasuryUpdated(newTreasury);
   }
 
-  function _requireValidExpiry(uint256 expiry) private view {
-    if (expiry <= block.timestamp || expiry > block.timestamp + MAX_LIFETIME) revert InvalidExpiry();
+  function _requireArtist(address collection) private view {
+    if (msg.sender != collection && msg.sender != Ownable(collection).owner()) revert NotAuthorized();
+  }
+
+  function _checked(Terms memory terms) private view returns (Terms memory) {
+    if (terms.endPrice == 0 || terms.endPrice > terms.price) revert InvalidPrice();
+    if (terms.start < block.timestamp) terms.start = uint48(block.timestamp);
+    if (terms.expiry <= terms.start || terms.expiry > block.timestamp + MAX_LIFETIME) revert InvalidTime();
+    if (terms.endPrice == terms.price) terms.fallsUntil = terms.start;
+    else if (terms.fallsUntil <= terms.start || terms.fallsUntil > terms.expiry) revert InvalidTime();
+    return terms;
+  }
+
+  function _listing(address seller, address buyer, Terms memory terms) private view returns (Listing memory) {
+    return Listing(seller, terms.price, terms.endPrice, terms.start, terms.fallsUntil, terms.expiry, feeBps, buyer);
+  }
+
+  function _priceNow(Listing memory listing) private view returns (uint256) {
+    if (listing.price == 0) revert NotListed();
+    if (block.timestamp < listing.start) revert NotStarted();
+    if (block.timestamp > listing.expiry) revert Expired();
+    if (block.timestamp >= listing.fallsUntil) return listing.endPrice;
+    uint256 passed = block.timestamp - listing.start;
+    return listing.price - (listing.price - listing.endPrice) * passed / (listing.fallsUntil - listing.start);
+  }
+
+  function _targetOf(OfferInput calldata input) private pure returns (uint256) {
+    bool isSet = input.scope == OfferScope.Set;
+    if (isSet ? input.tokens.length == 0 || input.tokens.length > MAX_SET_BYTES : input.tokens.length != 0) {
+      revert InvalidSet();
+    }
+    if (isSet) return uint256(keccak256(input.tokens));
+    return input.scope == OfferScope.Token ? input.tokenId : 0;
+  }
+
+  function _covers(Offer memory offer, uint256 tokenId, bytes calldata tokens) private pure returns (bool) {
+    if (offer.scope == OfferScope.Collection) return true;
+    if (offer.scope == OfferScope.Token) return offer.target == tokenId;
+    if (offer.target != uint256(keccak256(tokens)) || tokenId >= tokens.length * 8) return false;
+    return (uint8(tokens[tokenId / 8]) >> (tokenId % 8)) & 1 == 1;
   }
 }
