@@ -5,6 +5,7 @@ import { Icon } from "./bits.tsx";
 export function Menu<T extends string>({ label, options, value, onChange }: { label: string; options: readonly (readonly [T, string])[]; value: T; onChange: (value: T) => void }) {
   const [open, setOpen] = useState(false);
   const box = useRef<HTMLDivElement>(null);
+  const chosen = options.find(([key]) => key === value)?.[1];
 
   useEffect(() => {
     if (!open) return;
@@ -27,8 +28,8 @@ export function Menu<T extends string>({ label, options, value, onChange }: { la
 
   return (
     <div ref={box} className={open ? "menu open" : "menu"}>
-      <button type="button" aria-expanded={open} aria-label={label} onClick={() => setOpen(!open)}>
-        {options.find(([key]) => key === value)?.[1]} <Icon name="down" />
+      <button type="button" aria-expanded={open} aria-label={`${label}: ${chosen}`} onClick={() => setOpen(!open)}>
+        {chosen} <Icon name="down" />
       </button>
       <ul inert={!open}>
         {options.map(([key, name]) => (

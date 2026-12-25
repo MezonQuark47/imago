@@ -1,8 +1,8 @@
 import { type KeyboardEvent, useEffect, useMemo, useRef, useState } from "react";
-import { isAddress } from "viem";
-import { faceOf, quickCard, useCard } from "../market/cards.ts";
+import { type Address, isAddress } from "viem";
+import { faceOf, houseOf, quickCard, useCard } from "../market/cards.ts";
 import { pathOf, piecePath } from "../market/paths.ts";
-import { allPieces } from "../market/queries.ts";
+import { shownCollections, shownPieces } from "../market/queries.ts";
 import { best, score } from "../market/search.ts";
 import { type Collection, liveListing, type Piece, type State } from "../market/state.ts";
 import { useMarket } from "../market/store.ts";
@@ -10,15 +10,20 @@ import { Art, Mark, Price, useNow } from "./bits.tsx";
 import { panel } from "./panels.ts";
 import { Link, usePlace } from "./router.tsx";
 import { Sheet } from "./Sheet.tsx";
+import { Ours } from "./Tools.tsx";
 import { many, short } from "./words.ts";
 
 type Hit = { to: string; key: string } & ({ piece: Piece } | { collection: Collection } | { address: string });
 
 function find(state: State, words: string): Hit[] {
-  if (isAddress(words, { strict: false })) return [{ to: `/u/${words.toLowerCase()}`, key: words, address: words.toLowerCase() }];
+  if (isAddress(words, { strict: false })) {
+    const address = words.toLowerCase() as Address;
+    const collection = state.collections.get(address);
+    return [collection ? { to: pathOf(collection), key: address, collection } : { to: `/u/${address}`, key: address, address }];
+  }
   const wanted = words.toLowerCase().split(/\s+/).filter(Boolean);
-  const collections = best(state.collections.values(), (c) => score(wanted, c.name), 4);
-  const pieces = best(allPieces(state), (piece) => {
+  const collections = best(shownCollections(state), (c) => score(wanted, c.name), 4);
+  const pieces = best(shownPieces(state), (piece) => {
     const card = quickCard(state, piece);
     return score(wanted, card.name, [card.color, ...card.traits.map((t) => t.value), state.collections.get(piece.collection)?.name]);
   }, 24);
@@ -101,7 +106,7 @@ function CollectionHit({ state, collection }: { state: State; collection: Collec
   return (
     <>
       <Face state={state} collection={collection} />
-      <span><b>{collection.name || short(collection.address)}</b><small>Collection of {many(collection.pieces.size, "piece")}</small></span>
+      <span><b>{collection.name || short(collection.address)}{houseOf(collection) && <Ours />}</b><small>Collection of {many(collection.pieces.size, "piece")}</small></span>
     </>
   );
 }

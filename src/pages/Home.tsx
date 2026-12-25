@@ -1,7 +1,8 @@
 import { type PointerEvent, useEffect, useMemo, useState } from "react";
 import { faceOf, houseOf, quickCard, useCard } from "../market/cards.ts";
 import { pathOf, piecePath } from "../market/paths.ts";
-import { allPieces, DAY, openAuctions, sortPieces, summarize } from "../market/queries.ts";
+import { isHidden } from "../market/hidden.ts";
+import { DAY, openAuctions, shownCollections, shownPieces, sortPieces, summarize } from "../market/queries.ts";
 import { type Collection, liveListing, type Piece, type State } from "../market/state.ts";
 import { useMarket } from "../market/store.ts";
 import { Art, Price, useNow, wallOf } from "../ui/bits.tsx";
@@ -22,14 +23,14 @@ export function Home() {
   useEffect(() => {
     document.title = "Imago, a market for art on Quip";
   }, []);
-  const drawer = useMemo(() => allPieces(state).filter((p) => houseOf(state.collections.get(p.collection))?.folder === "kaleidoscope").sort((a, b) => Number(a.id) - Number(b.id)), [state, version]);
+  const drawer = useMemo(() => shownPieces(state).filter((p) => houseOf(state.collections.get(p.collection))?.folder === "kaleidoscope").sort((a, b) => Number(a.id) - Number(b.id)), [state, version]);
   const best = useMemo(() => pickBest(state, drawer, now), [state, drawer, now]);
   if (waiting) return <Waiting />;
 
   const auctions = openAuctions(state, now).slice(0, 5);
-  const fresh = sortPieces(state, allPieces(state).filter((p) => liveListing(state, p, now)), "recent", now).slice(0, 8);
-  const sets = [...state.collections.values()].filter((c) => c.pieces.size > 2).sort((a, b) => (a.volume < b.volume ? 1 : -1)).slice(0, 5);
-  const sales = state.happenings.filter((h) => h.kind === "sale").slice(-6).reverse();
+  const fresh = sortPieces(state, shownPieces(state).filter((p) => liveListing(state, p, now)), "recent", now).slice(0, 8);
+  const sets = shownCollections(state).filter((c) => c.pieces.size > 2).sort((a, b) => Number(b.volume - a.volume)).slice(0, 5);
+  const sales = state.happenings.filter((h) => h.kind === "sale" && !isHidden(h)).slice(-6).reverse();
 
   return (
     <>
@@ -39,7 +40,7 @@ export function Home() {
       <div className="home">
         {sets.length > 0 && (
           <section>
-            <header className="head"><h2>Collections</h2></header>
+            <header className="head"><h2>Collections</h2><Link to="/collections">All of them</Link></header>
             <div className="covers">{sets.map((collection) => <Cover key={collection.address} state={state} collection={collection} now={now} />)}</div>
           </section>
         )}
