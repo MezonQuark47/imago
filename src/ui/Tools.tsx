@@ -3,7 +3,7 @@ import { pathOf } from "../market/paths.ts";
 import { elderOf } from "../market/queries.ts";
 import { toggleSaved, useSaved } from "../market/saved.ts";
 import type { Collection, State } from "../market/state.ts";
-import { Icon } from "./bits.tsx";
+import { Button, Icon } from "./bits.tsx";
 import { Link, urlOf } from "./router.tsx";
 import { percent } from "./words.ts";
 
@@ -14,6 +14,12 @@ export function Save({ pieceKey, className = "" }: { pieceKey: string; className
   return (
     <button type="button" className={`icon-button save ${on ? "on" : ""} ${className}`} aria-label="Save it for later" aria-pressed={on} data-tip={words} onClick={() => toggleSaved(pieceKey)}><Icon name="star" /></button>
   );
+}
+
+/** The bell in the corner speaks up about whatever is saved. */
+export function TellMe({ pieceKey, className }: { pieceKey: string; className?: string }) {
+  const on = useSaved().includes(pieceKey);
+  return <Button className={className} aria-pressed={on} onClick={() => toggleSaved(pieceKey)}><Icon name={on ? "check" : "bell"} /> {on ? "The bell will tell you" : "Tell me when it opens"}</Button>;
 }
 
 export function CopyLink({ to }: { to: string }) {

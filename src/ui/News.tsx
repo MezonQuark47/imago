@@ -4,12 +4,14 @@ import { seconds } from "../chain/clock.ts";
 import { note, noted } from "../chain/notes.ts";
 import { useWallet } from "../chain/wallet.ts";
 import { cancelOffer, settleAuction } from "../market/actions.ts";
-import { quickCard, useCard } from "../market/cards.ts";
+import { namePiece, quickCard, useCard } from "../market/cards.ts";
 import { type News, type NewsKind, newsFor, waits } from "../market/news.ts";
-import { pathOf, piecePath } from "../market/paths.ts";
+import { itemPath, pathOf } from "../market/paths.ts";
 import { DAY } from "../market/queries.ts";
-import type { Piece, State } from "../market/state.ts";
+import { useSaved } from "../market/saved.ts";
+import type { Item, State } from "../market/state.ts";
 import { useMarket } from "../market/store.ts";
+import { wordsFor } from "../market/targets.ts";
 import { Art, Button, Icon, Mark, Price, useBusy, useNow } from "./bits.tsx";
 import { panel } from "./panels.ts";
 import { Link } from "./router.tsx";
@@ -31,13 +33,14 @@ export function useNews() {
   const { state, version } = useMarket();
   const me = useWallet().address;
   const now = useNow();
+  const saved = useSaved();
   const looked = seen.use()[me ?? ""];
   return useMemo(() => {
-    const news = me ? newsFor(state, me, now).slice(0, MOST) : [];
+    const news = me ? newsFor(state, me, now, saved).slice(0, MOST) : [];
     // Nobody is greeted with everything that ever happened.
     const since = looked ?? now - DAY;
     return { state, news, since, fresh: news.filter((n) => n.time > since).length };
-  }, [state, version, me, now, looked]);
+  }, [state, version, me, now, saved, looked]);
 }
 
 export function Bell() {
@@ -81,7 +84,7 @@ export const NewsList = ({ state, news, since }: { state: State; news: News[]; s
   <ul className="news">{news.map((one) => <Row key={one.key} state={state} news={one} fresh={one.time > since} />)}</ul>
 );
 
-const SAYS: Record<NewsKind, (name: ReactNode, price: ReactNode) => ReactNode> = {
+const SAYS: Record<NewsKind, (name: ReactNode, price: ReactNode, news: News) => ReactNode> = {
   won: (name, price) => <>You won {name} for {price}.</>,
   ended: (name, price) => <>The auction of {name} is over. The highest bid is {price}.</>,
   expired: (name, price) => <>Nobody took your offer for {name} in time. {price} can come back to you.</>,
@@ -90,21 +93,25 @@ const SAYS: Record<NewsKind, (name: ReactNode, price: ReactNode) => ReactNode> =
   taken: (name, price) => <>Your offer of {price} was accepted. {name} is yours.</>,
   got: (name, price) => <>{name} is yours. You won it for {price}.</>,
   sold: (name, price) => <>{name} was sold for {price}.</>,
+  collected: (name, price, { count }) => <>{count === 1 ? "A copy" : `${count} copies`} of {name} {count === 1 ? "was" : "were"} collected for {price}.</>,
   lapsed: (name) => <>{name} is no longer for sale. The time for it ran out.</>,
+  aside: (name, price) => <>Somebody set {name} aside for you. It costs {price}.</>,
+  opened: (name, price, { piece }) => (piece?.auction ? <>The auction of {name} is open. It starts at {price}.</> : <>You can buy {name} now, for {price}.</>),
 };
 
 function Row({ state, news, fresh }: { state: State; news: News; fresh: boolean }) {
-  const { kind, piece, offer, amount, time } = news;
+  const { kind, piece, edition, offer, amount, time } = news;
   const collection = state.collections.get(news.collection)!;
   const now = useNow();
   const [busy, run] = useBusy();
-  const name = piece ? quickCard(state, piece).name : `any ${collection.name || "piece"}`;
-  const thing = piece && { piece, name, image: quickCard(state, piece).small };
+  const item = piece ?? edition;
+  const name = item ? quickCard(state, item).name : wordsFor(state, offer!);
+  const thing = piece && namePiece(state, piece);
   return (
     <li className={fresh ? "fresh" : ""}>
-      <Link to={piece ? piecePath(state, piece) : `${pathOf(collection)}?tab=offers`}>
-        {piece ? <Picture state={state} piece={piece} /> : <Mark address={collection.address} size={56} />}
-        <span><span>{SAYS[kind](<b>{name}</b>, <Price value={amount} />)}</span><small>{ago(time, now)}</small></span>
+      <Link to={item ? itemPath(state, item) : `${pathOf(collection)}?tab=offers`}>
+        {item ? <Picture state={state} piece={item} /> : <Mark address={collection.address} size={56} />}
+        <span><span>{SAYS[kind](<b>{name}</b>, <Price value={amount} />, news)}</span><small>{ago(time, now)}</small></span>
       </Link>
       {kind === "won" && <Button look="main" className="small" busy={busy} onClick={() => run(() => settleAuction(thing!))}>Take it home</Button>}
       {kind === "ended" && <Button look="main" className="small" busy={busy} onClick={() => run(() => settleAuction(thing!))}>Close it and be paid</Button>}
@@ -113,4 +120,4 @@ function Row({ state, news, fresh }: { state: State; news: News; fresh: boolean 
   );
 }
 
-const Picture = ({ state, piece }: { state: State; piece: Piece }) => <Art card={useCard(state, piece)} />;
+const Picture = ({ state, piece }: { state: State; piece: Item }) => <Art card={useCard(state, piece)} />;
