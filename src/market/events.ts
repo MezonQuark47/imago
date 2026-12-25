@@ -16,8 +16,9 @@ export interface Fact {
 }
 
 const WANTED = new Set([
-  "Listed", "Unlisted", "Sold", "OfferMade", "OfferClosed", "AuctionStarted", "AuctionClosed", "BidPlaced", "BidRescued",
-  "PaymentHeld", "PaymentWithdrawn", "FeeUpdated", "PausedUpdated", "CollectionCreated", "Minted", "FolderUpdated", "Transfer", "ApprovalForAll",
+  "Listed", "Unlisted", "EditionListed", "EditionUnlisted", "Sold", "OfferMade", "OfferClosed", "AuctionStarted", "AuctionClosed", "BidPlaced", "BidRescued",
+  "PaymentHeld", "PaymentWithdrawn", "FeeUpdated", "PausedUpdated",
+  "CollectionCreated", "Minted", "EditionPublished", "CopiesMinted", "FolderUpdated", "Transfer", "ApprovalForAll",
 ]);
 
 const events = [...marketAbi, ...factoryAbi, ...collectionAbi].filter(
@@ -59,7 +60,7 @@ export function toFacts(logs: Log[], now = seconds()): Fact[] {
     });
 }
 
-type CollectionEvent = "Transfer" | "Minted" | "FolderUpdated" | "ApprovalForAll";
+type CollectionEvent = "Transfer" | "Minted" | "EditionPublished" | "CopiesMinted" | "FolderUpdated" | "ApprovalForAll";
 const every = (eventName: CollectionEvent, args?: { operator: Address }): Question => ({ topics: encodeEventTopics({ abi: collectionAbi, eventName, args } as never) });
 
 /**
@@ -71,7 +72,7 @@ export async function readMarket(from: number, to: number, known: Iterable<strin
   const { market, factory } = deployment;
   const questions = [
     { address: market }, { address: factory },
-    every("Transfer"), every("Minted"), every("FolderUpdated"), every("ApprovalForAll", { operator: market }),
+    every("Transfer"), every("Minted"), every("EditionPublished"), every("CopiesMinted"), every("FolderUpdated"), every("ApprovalForAll", { operator: market }),
   ];
   const facts = toFacts((await Promise.all(questions.map((question) => readLogs(question, from, to)))).flat());
   const main = new Set<string>([lower(market), lower(factory)]);
