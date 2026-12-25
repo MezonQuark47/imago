@@ -55,13 +55,15 @@ try {
   }
   for (const [set, all] of Object.entries(counts)) {
     if (only && only !== set) continue;
+    const before = set === "many-of-a-kind" ? "edition-" : "";
     mkdirSync(join(root, "public/art", set), { recursive: true });
     for (let id = Number(from); id <= Math.min(all, Number(to)); id++) {
       for (const [name, size, quality] of SIZES) {
         const data = Buffer.from(await run(`take("${set}", ${id}, ${size}, ${quality})`), "base64");
-        writeFileSync(join(root, "public/art", set, `${id}-${name}.webp`), data);
+        writeFileSync(join(root, "public/art", set, `${before}${id}-${name}.webp`), data);
         if (name === "l") console.log(set, id, `${Math.round(data.length / 1024)} KB`);
       }
+      if (before) writeFileSync(join(root, "public/art", set, `${before}${id}-cut.webp`), Buffer.from(await run(`cutout("${set}", ${id}, 0.86)`), "base64"));
     }
   }
 } catch (error) {
