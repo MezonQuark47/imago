@@ -2,13 +2,12 @@
 let opening: Promise<IDBDatabase | undefined> | undefined;
 
 function open(): Promise<IDBDatabase | undefined> {
-  opening ??= new Promise((resolve) => {
-    if (typeof indexedDB === "undefined") return resolve(undefined);
+  opening ??= new Promise<IDBDatabase | undefined>((resolve) => {
     const request = indexedDB.open("imago", 1);
     request.onupgradeneeded = () => request.result.createObjectStore("shelf");
     request.onsuccess = () => resolve(request.result);
     request.onerror = request.onblocked = () => resolve(undefined);
-  });
+  }).catch(() => undefined);
   return opening;
 }
 

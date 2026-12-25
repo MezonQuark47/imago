@@ -1,15 +1,16 @@
-import { deployment } from "../chain/config.ts";
+import { edition } from "../chain/config.ts";
+import { note, noted } from "../chain/notes.ts";
 import { shared } from "../ui/shared.ts";
 import { liveListing, type Piece, type State } from "./state.ts";
 
-const KEY = `imago/cart/${deployment.market}`;
+const KEY = `imago/cart/${edition}`;
 /** More than this does not fit in one transaction. */
 export const MOST = 40;
 
-const cart = shared<string[]>(JSON.parse(localStorage.getItem(KEY) ?? "[]"));
+const cart = shared(noted<string[]>(KEY, []));
 
 function change(keys: string[]) {
-  localStorage.setItem(KEY, JSON.stringify(keys));
+  note(KEY, keys);
   cart.set(keys);
 }
 
