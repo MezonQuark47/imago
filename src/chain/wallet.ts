@@ -2,6 +2,7 @@ import { type Address, createWalletClient, custom, type EIP1193Provider, numberT
 import { shared } from "../ui/shared.ts";
 import { marketAbi } from "./abi.ts";
 import { chain, client, deployment, isLocal, lower, remindExplorer, walletRpcs } from "./config.ts";
+import { note, noted } from "./notes.ts";
 
 export interface Wallet {
   id: string;
@@ -45,7 +46,7 @@ async function use(chosen: Wallet, address: Address) {
     provider.removeListener("accountsChanged", onAccounts);
     provider.removeListener("chainChanged", onChain);
   };
-  localStorage.setItem(LAST, chosen.id);
+  note(LAST, chosen.id);
   change({ wallet: chosen, address: lower(address), chainId: Number(await provider.request({ method: "eth_chainId" })), asking: undefined, problem: undefined });
   void refreshBalance();
 }
@@ -56,7 +57,7 @@ export async function connect(chosen: Wallet) {
     const [address] = await chosen.provider.request({ method: "eth_requestAccounts" });
     if (!address) throw new Error("no account");
     await use(chosen, address);
-    await toOurChain().catch(() => {});
+    await tryOurChain();
   } catch (error) {
     const code = (error as { code?: number }).code;
     change({
@@ -72,8 +73,8 @@ export async function connect(chosen: Wallet) {
 export function disconnect() {
   stopWatching();
   stopWatching = () => {};
-  localStorage.removeItem(LAST);
-  change({ wallet: undefined, address: undefined, chainId: undefined, balance: undefined });
+  note(LAST, undefined);
+  change({ wallet: undefined, address: undefined, chainId: undefined, balance: undefined, problem: undefined });
 }
 
 export async function refreshBalance() {
@@ -89,24 +90,54 @@ export async function refreshBalance() {
   }
 }
 
+/** Some wallets only know the networks they came with. */
+export class NoSuchNetwork extends Error {
+  constructor(wallet: string) {
+    super(`${wallet} cannot use ${chain.name}, because it does not take new networks. MetaMask, Rabby and OKX Wallet do.`);
+  }
+}
+
+/** The person said no, or has not answered the last question yet. */
+const upToThem = (error: unknown) => [4001, -32002].includes((error as { code?: number }).code!);
+
 /** Asks the wallet to use Quip, and to add it first if it does not know it. */
 export async function toOurChain() {
-  const provider = session.get().wallet?.provider;
-  if (!provider || session.get().chainId === chain.id) return;
+  const { wallet: chosen, chainId: at } = session.get();
+  if (!chosen || at === chain.id) return;
+  const { provider, name } = chosen;
   const chainId = numberToHex(chain.id);
+  const turn = () => provider.request({ method: "wallet_switchEthereumChain", params: [{ chainId }] });
+  const arrived = async () => {
+    for (let i = 0; i < 5; i++) {
+      const now = Number(await provider.request({ method: "eth_chainId" }));
+      change({ chainId: now });
+      if (now === chain.id) return true;
+      await new Promise((resolve) => setTimeout(resolve, 250));
+    }
+    return false;
+  };
   try {
-    await provider.request({ method: "wallet_switchEthereumChain", params: [{ chainId }] });
+    await turn();
   } catch (error) {
-    if ((error as { code?: number }).code === 4001) throw error;
-    await provider.request({
-      method: "wallet_addEthereumChain",
-      params: [{
-        chainId, chainName: chain.name, nativeCurrency: chain.nativeCurrency,
-        rpcUrls: await walletRpcs(), blockExplorerUrls: [chain.blockExplorers.default.url],
-      }],
+    if (upToThem(error)) throw error;
+    const network = {
+      chainId, chainName: chain.name, nativeCurrency: chain.nativeCurrency,
+      rpcUrls: await walletRpcs(), blockExplorerUrls: [chain.blockExplorers.default.url],
+    };
+    await provider.request({ method: "wallet_addEthereumChain", params: [network] }).catch((error) => {
+      throw upToThem(error) ? error : new NoSuchNetwork(name);
     });
+    // Some wallets add a network without going there.
+    if (!(await arrived())) await turn();
   }
-  change({ chainId: Number(await provider.request({ method: "eth_chainId" })) });
+  if (!(await arrived())) throw new NoSuchNetwork(name);
+}
+
+/** The same from the wallet panel, which then says why it did not work. */
+export async function tryOurChain() {
+  change({ problem: undefined, asking: session.get().wallet?.id });
+  await toOurChain().catch((error) => change({ problem: error instanceof NoSuchNetwork ? error.message : undefined }));
+  change({ asking: undefined });
 }
 
 export function signer() {
@@ -118,7 +149,7 @@ export function signer() {
 function meet(found: Wallet) {
   if (session.get().wallets.some((w) => w.id === found.id)) return;
   change({ wallets: [...session.get().wallets, found] });
-  if (localStorage.getItem(LAST) !== found.id || session.get().address) return;
+  if (noted(LAST, "") !== found.id || session.get().address) return;
   // Someone who has been here before is let in without a question.
   void found.provider.request({ method: "eth_accounts" }).then((accounts) => accounts[0] && use(found, accounts[0])).catch(() => {});
 }

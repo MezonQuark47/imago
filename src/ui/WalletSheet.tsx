@@ -1,7 +1,7 @@
 import { useState } from "react";
 import { getAddress } from "viem";
 import { chain, FAUCET } from "../chain/config.ts";
-import { connect, wallet as current, disconnect, toOurChain, useWallet, type Wallet } from "../chain/wallet.ts";
+import { connect, wallet as current, disconnect, tryOurChain, useWallet, type Wallet } from "../chain/wallet.ts";
 import { withdraw } from "../market/actions.ts";
 import { useMarket } from "../market/store.ts";
 import { Button, Icon, Mark, Price } from "./bits.tsx";
@@ -43,13 +43,13 @@ function Choose() {
         </button>
       ))}
       {problem && <p className="problem">{problem}</p>}
-      <p className="note">Imago runs on {chain.name}, a test network. Your wallet will ask to add it the first time. The coins there cost nothing.</p>
+      <p className="note">Imago runs on {chain.name}, a test network. Your wallet will ask to add it the first time. The coins there cost nothing. <Link to="/help">How it works</Link></p>
     </div>
   );
 }
 
 function Mine() {
-  const { address, balance, chainId, wallet } = useWallet();
+  const { address, balance, chainId, wallet, asking, problem } = useWallet();
   const { state } = useMarket();
   const [copied, setCopied] = useState(false);
   const owed = state.owed.get(address!) ?? 0n;
@@ -69,8 +69,8 @@ function Mine() {
       </div>
       {chainId !== chain.id && (
         <div className="callout">
-          <p>{wallet?.name} is on another network.</p>
-          <Button look="main" onClick={() => void toOurChain().catch(() => {})}>Switch to {chain.name}</Button>
+          <p>{problem ?? (asking ? `${wallet?.name} is asking you about ${chain.name}.` : `${wallet?.name} is on another network.`)}</p>
+          {problem ? <Button look="main" onClick={disconnect}>Use another wallet</Button> : <Button look="main" busy={asking !== undefined} onClick={() => void tryOurChain()}>Switch to {chain.name}</Button>}
         </div>
       )}
       {owed > 0n && (
@@ -79,9 +79,10 @@ function Mine() {
           <Button look="main" onClick={() => void withdraw(address!)}>Collect it</Button>
         </div>
       )}
-      <nav className="mine-links">
+      <nav className="mine-links" aria-label="Yours">
         <Link to={`/u/${address}`}>Your pieces</Link>
         <Link to={`/u/${address}?show=offers`}>Your offers</Link>
+        <Link to="/explore?show=saved">Saved</Link>
         <Link to="/create">Create something</Link>
         <a href={FAUCET} target="_blank" rel="noreferrer">Get free AGLS <Icon name="out" /></a>
         <button type="button" onClick={() => { disconnect(); panel.set(undefined); }}>Disconnect</button>

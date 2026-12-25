@@ -2,7 +2,7 @@ import { type Abi, type Address, BaseError, ContractFunctionRevertedError, forma
 import { takeLogs } from "../market/store.ts";
 import { shared } from "../ui/shared.ts";
 import { chain, client } from "./config.ts";
-import { refreshBalance, signer, toOurChain, wallet } from "./wallet.ts";
+import { NoSuchNetwork, refreshBalance, signer, toOurChain, wallet } from "./wallet.ts";
 
 export type Step = "checking" | "asking" | "sent" | "done" | "failed" | "cancelled";
 
@@ -59,6 +59,8 @@ const PLAIN: Record<string, string> = {
 };
 
 export function explain(error: unknown): { cancelled?: boolean; needsMoney?: boolean; text: string } {
+  if (error instanceof NoSuchNetwork) return { text: error.message };
+  if ((error as { code?: number })?.code === -32002) return { text: "Your wallet is already asking something. Open it to answer." };
   if (error instanceof BaseError) {
     if (error.walk((e) => e instanceof UserRejectedRequestError)) return { cancelled: true, text: "Cancelled in your wallet." };
     const revert = error.walk((e) => e instanceof ContractFunctionRevertedError) as ContractFunctionRevertedError | null;

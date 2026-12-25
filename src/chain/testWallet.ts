@@ -1,5 +1,6 @@
 import type { Address, EIP1193Provider } from "viem";
 import { NODE } from "./config.ts";
+import { noted } from "./notes.ts";
 
 /** Only for the local chain, whose accounts need no signature. Pick another with localStorage "imago/person" = 0 to 19. */
 export function announce() {
@@ -14,14 +15,14 @@ export function announce() {
     if (error) throw Object.assign(new Error(error.message), error);
     return result;
   };
-  const account = async () => [((await ask("eth_accounts")) as Address[])[Number(localStorage.getItem("imago/person") ?? 18)]];
+  const account = async () => [((await ask("eth_accounts")) as Address[])[noted("imago/person", 18)]];
   const provider = {
     request: async ({ method, params }: { method: string; params?: unknown }) => {
       if (method === "eth_requestAccounts" || method === "eth_accounts") return account();
       if (method === "wallet_switchEthereumChain") return null;
       if (method === "eth_sendTransaction") {
         await new Promise((resolve) => setTimeout(resolve, 700));
-        if (localStorage.getItem("imago/refuse")) throw Object.assign(new Error("User rejected the request."), { code: 4001 });
+        if (noted("imago/refuse", 0)) throw Object.assign(new Error("User rejected the request."), { code: 4001 });
       }
       return ask(method, params);
     },
