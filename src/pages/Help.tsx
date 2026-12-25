@@ -40,6 +40,26 @@ export function Help() {
         </ol>
       </header>
       <div className="page help">
+        <Part title="Four ways to sell">
+          <div className="ways">
+            <Way title="At a fixed price" text="Whoever pays it first has the piece."><path d="M0 60H216" /></Way>
+            <Way title="At a falling price" text="It starts high and sinks every second, down to a price you choose. Waiting saves money, unless somebody else is faster."><path d="M0 20L160 98H216" /></Way>
+            <Way title="In an auction" text="The clock starts with the first bid. A bid in the last ten minutes adds ten more, so nobody wins by a second."><path d="M0 98H54V76H96V58H150V32H184V20H216" /></Way>
+            <Way title="For one person" text="Only the address you write down can buy it. Everybody else sees that it is set aside."><path d="M0 60H88M128 60H216" /><rect x="96" y="48" width="24" height="24" /></Way>
+          </div>
+          <p>Each of them can also open later, on a day and at an hour you choose. Until then everybody sees what is coming, and people can have it written into their calendar.</p>
+        </Part>
+        <Part title="One of many">
+          <div className="in-line" aria-hidden>
+            {Array.from({ length: 8 }, (_, i) => <span key={i}><img src={`${import.meta.env.BASE_URL}art/many-of-a-kind/edition-1-cut.webp`} alt="" loading="lazy" /><small>#{i + 1}</small></span>)}
+          </div>
+          <p>An artist can sell several copies of a work. They look the same, but each has its own number, and its owner can sell it again alone.</p>
+          <p>There is either a number of copies that is never passed or a day after which no more are made. It is written down on the first day, and nobody can change it later, not even the artist.</p>
+        </Part>
+        <Part title="Offers">
+          <p>You can name your own price for one piece, for any piece of a collection, for any copy of a work or for any piece with a trait you like, for example any that is blue. The first owner who agrees gets the money, and you get the piece.</p>
+          <p>An offer for a trait is good for the pieces that have it on the day you make it. If more are minted later, make a new one.</p>
+        </Part>
         <Part title="Who holds what">
           <div className="holds">
             <Hold title="For sale at a price" text="It stays in your wallet until somebody buys it. Take it off sale whenever you want." yours={<Butterfly />} />
@@ -54,11 +74,12 @@ export function Help() {
             <div><dt>Buying, listing, bidding, offering</dt><dd>About 0.01 AGLS for the network each time</dd></div>
             <div><dt>Having sold something</dt><dd>{state.fee / 100}% for the market and up to 10% for the artist</dd></div>
             <div><dt>Putting up a picture of your own</dt><dd>Up to 3 AGLS for the network, because the picture itself is stored</dd></div>
+            <div><dt>More copies of it</dt><dd>Nothing for you. Whoever collects one pays for making it</dd></div>
           </dl>
           <p>You see what is left for you before you sell. The fee that counts is the one from the day you listed it, even if it changes later, and it can never be more than 5%.</p>
         </Part>
         <Part title="If this site goes away">
-          <p>Markets close. This one is only a window: every piece, price, offer and auction is written on the chain. The <Out to={SOURCE}>source</Out> is open, so anybody can put the same window up somewhere else and find everything where it was, in the same <Out to={explorer("address", deployment.market)}>contract</Out>. Pictures that were minted here are on the chain too. Only the first two collections keep theirs with this site.</p>
+          <p>Markets close. This one is only a window: every piece, price, offer and auction is written on the chain. The <Out to={SOURCE}>source</Out> is open, so anybody can put the same window up somewhere else and find everything where it was, in the same <Out to={explorer("address", deployment.market)}>contract</Out>. Pictures that were minted here are on the chain too. Only our own collections keep theirs with this site.</p>
         </Part>
         <Part title="Is it safe?">
           <p>The contracts have been tested in many ways, but no outside company has audited them. The owner of the market can change the fee, name who gets it and stop new trades. While trading is stopped you can still take back whatever is yours.</p>
@@ -76,6 +97,14 @@ export function Help() {
 }
 
 const Part = ({ title, children }: { title: string; children: ReactNode }) => <section><h2>{title}</h2><div>{children}</div></section>;
+
+const Way = ({ title, text, children }: { title: string; text: string; children: ReactNode }) => (
+  <div>
+    <svg viewBox="-12 0 240 118" aria-hidden>{children}</svg>
+    <h3>{title}</h3>
+    <p>{text}</p>
+  </div>
+);
 
 const Butterfly = () => <span className="cut" style={cut(8)} />;
 
