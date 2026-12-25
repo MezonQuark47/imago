@@ -6,7 +6,7 @@ import { type Card, houseOf, quickCard } from "../market/cards.ts";
 import { piecePath } from "../market/paths.ts";
 import { liveListing, type Piece, type State } from "../market/state.ts";
 import { Alive } from "../ui/Alive.tsx";
-import { Art, Icon, Price } from "../ui/bits.tsx";
+import { Art, Icon, Price, shapeOf, wallOf } from "../ui/bits.tsx";
 import { Link, usePlace } from "../ui/router.tsx";
 import { shared } from "../ui/shared.ts";
 
@@ -39,7 +39,10 @@ export function Picture({ state, card, piece, now }: { state: State; card: Card;
 function Framed({ state, card, piece }: { state: State; card: Card; piece: Piece }) {
   const spot = useRef<HTMLDivElement>(null);
   const [life, setLife] = useState<Life>();
+  const [shape, setShape] = useState(() => shapeOf(card.large));
+  const [full, setFull] = useState(false);
   const { portrait } = card;
+  const plain = !portrait && !card.broken;
   const whole = portrait && pieceFrom(state, "kaleidoscope", CLOSEUPS[Number(piece.id) - 1]?.of ?? 0);
   const turn = portrait && {
     onPointerDown: (event: PointerEvent<HTMLElement>) => {
@@ -53,8 +56,8 @@ function Framed({ state, card, piece }: { state: State; card: Card; piece: Piece
   return (
     <>
       <ViewTransition name={`art-${piece.key}`} share="fly" default="none">
-        <div ref={spot} className="item-spot framed" {...turn}>
-          <Art card={card} size="large" eager />
+        <div ref={spot} className={plain ? "item-spot framed plain" : "item-spot framed"} style={{ "--shape": shape } as object} onClick={plain ? () => setFull(true) : undefined} {...turn}>
+          <Art card={card} size="large" eager onReady={() => setShape(shapeOf(card.large))} />
           {portrait && <Alive key={portrait.key} portrait={portrait} spot={spot} entrance="wake" wait={480} onReady={setLife} />}
         </div>
       </ViewTransition>
@@ -64,7 +67,25 @@ function Framed({ state, card, piece }: { state: State; card: Card; piece: Piece
           <p>Move the pointer to move the light</p>
         </div>
       )}
+      {plain && (
+        <div className="item-hint">
+          <button type="button" className="whole" onClick={() => setFull(true)}><Icon name="whole" /> Full screen</button>
+        </div>
+      )}
+      {full && <Full card={card} onClose={() => setFull(false)} />}
     </>
+  );
+}
+
+/** The picture alone on its wall, as large as the window allows. */
+function Full({ card, onClose }: { card: Card; onClose: () => void }) {
+  const box = useRef<HTMLDialogElement>(null);
+  useEffect(() => box.current!.showModal(), []);
+  return (
+    <dialog ref={box} className="full wall" style={wallOf(card.wall)} aria-label={card.name} onClose={onClose} onClick={() => box.current!.close()}>
+      <img src={card.large} alt={card.name} />
+      <button type="button" className="icon-button" aria-label="Close"><Icon name="close" /></button>
+    </dialog>
   );
 }
 

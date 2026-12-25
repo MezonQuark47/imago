@@ -2,18 +2,20 @@ import { startTransition, useEffect, useMemo, useRef, useState } from "react";
 import { explorer } from "../chain/config.ts";
 import { useWallet } from "../chain/wallet.ts";
 import { buy } from "../market/actions.ts";
-import { type Card, quickCard, useCard } from "../market/cards.ts";
+import { type Card, houseOf, quickCard, useCard } from "../market/cards.ts";
 import { findCollection, pathOf, piecePath } from "../market/paths.ts";
 import { sortPieces } from "../market/queries.ts";
 import { type Collection, liveListing, phaseOf, type Piece, type State, topBid } from "../market/state.ts";
 import { useMarket } from "../market/store.ts";
+import { SOURCE } from "../site.ts";
 import { Art, Button, Countdown, Icon, Price, useBusy, useNow, Who, wallOf } from "../ui/bits.tsx";
 import { PriceLine } from "../ui/Charts.tsx";
 import { changeCourse } from "../ui/flight.tsx";
 import { History } from "../ui/History.tsx";
 import { panel } from "../ui/panels.ts";
 import { PieceCard } from "../ui/PieceCard.tsx";
-import { Link, usePlace } from "../ui/router.tsx";
+import { Link, urlOf, usePlace } from "../ui/router.tsx";
+import { CopyLink, Namesake, Ours, Save } from "../ui/Tools.tsx";
 import { Trade } from "../ui/Trade.tsx";
 import { many, percent, short } from "../ui/words.ts";
 import { NotThere } from "./Explore.tsx";
@@ -69,9 +71,14 @@ function Item({ state, collection, piece }: { state: State; collection: Collecti
       <div className="item-stage wall" style={wallOf(card.wall)}>
         <Picture state={state} card={card} piece={piece} now={now} />
         <aside ref={side} className="item-side">
-          <p className="crumb"><Link to={pathOf(collection)}>{collection.name || short(collection.address)}</Link></p>
+          <div className="item-top">
+            <p className="crumb"><Link to={pathOf(collection)}>{collection.name || short(collection.address)}</Link>{houseOf(collection) && <Ours />}</p>
+            <Save pieceKey={piece.key} />
+            <CopyLink to={piecePath(state, piece)} />
+          </div>
           <h1>{card.name}</h1>
           <p className="owner">Owned by <Who address={piece.owner} me={me} /></p>
+          <Namesake state={state} collection={collection} />
           <Trade key={piece.key} state={state} collection={collection} piece={piece} thing={{ piece, name: card.name, image: card.small }} />
         </aside>
         {place && (
@@ -86,7 +93,7 @@ function Item({ state, collection, piece }: { state: State; collection: Collecti
         <section>
           {card.about && <p className="about">{card.about}</p>}
           <Traits state={state} collection={collection} card={card} now={now} />
-          <Facts collection={collection} piece={piece} />
+          <Facts state={state} collection={collection} piece={piece} />
         </section>
         <section>
           <h2>Its story so far</h2>
@@ -154,7 +161,8 @@ function Traits({ state, collection, card, now }: { state: State; collection: Co
   );
 }
 
-function Facts({ collection, piece }: { collection: Collection; piece: Piece }) {
+function Facts({ state, collection, piece }: { state: State; collection: Collection; piece: Piece }) {
+  const report = new URLSearchParams({ title: `Something is wrong with ${collection.name || "a piece"}, no. ${piece.id}`, body: `${urlOf(piecePath(state, piece))}\n\nWhat is wrong with it?\n` });
   const kept = piece.work ? (piece.work.file.length > 0 ? "Whole, on the chain" : "At a link given by the artist") : collection.folder ? "In a folder on the web" : "Wherever its contract says";
   return (
     <dl className="facts">
@@ -163,6 +171,7 @@ function Facts({ collection, piece }: { collection: Collection; piece: Piece }) 
       <div><dt>Picture</dt><dd>{kept}</dd></div>
       {collection.artist && <div><dt>Artist</dt><dd><Who address={collection.artist} /></dd></div>}
       {collection.royalty > 0 && <div><dt>Artist's share</dt><dd>{collection.royalty / 100}% of every sale</dd></div>}
+      <div><dt>Something wrong with it?</dt><dd><a href={`${SOURCE}/issues/new?${report}`} target="_blank" rel="noreferrer">Report it <Icon name="out" /></a></dd></div>
     </dl>
   );
 }
