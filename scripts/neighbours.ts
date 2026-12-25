@@ -6,7 +6,15 @@ export interface Neighbour {
   symbol: string;
   about: string;
   royaltyBps: number;
-  works: { name: string; about: string; traits: { name: string; value: string }[]; svg: string }[];
+  works: Drawing[];
+  edition: Drawing;
+}
+
+interface Drawing {
+  name: string;
+  about: string;
+  traits: { name: string; value: string }[];
+  svg: string;
 }
 
 const n = (value: number) => +value.toFixed(1);
@@ -61,9 +69,11 @@ export const neighbours = (dice: Dice): Neighbour[] => [
   {
     name: "Tram Lines", symbol: "TRAM", about: "Nine floors from nine tram stops, laid from memory.", royaltyBps: 700,
     works: TILES.map(([name, colors]) => ({ name, about: "Thirty-six tiles, two ways to turn each of them.", traits: [{ name: "Tiles", value: "36" }], svg: tiles(dice, colors) })),
+    edition: { name: "Timetable", about: "The floor of the depot, one tile for each tram that comes home.", traits: [{ name: "Tiles", value: "36" }], svg: tiles(dice, ["#f6e7cb", "#1b1b1e", "#d62839", "#0f4c5c"]) },
   },
   {
     name: "Soft Weather", symbol: "SOFT", about: "Skies I did not photograph in time.", royaltyBps: 500,
     works: SKIES.map(([name, colors]) => ({ name, about: "Seven clouds and a little grain.", traits: [{ name: "Clouds", value: "7" }], svg: weather(dice, colors) })),
+    edition: { name: "Same Sky", about: "Everybody under it gets one.", traits: [{ name: "Clouds", value: "7" }], svg: weather(dice, ["#ffd9e8", "#8ec5ff", "#fff3b8", "#b79cff"]) },
   },
 ];

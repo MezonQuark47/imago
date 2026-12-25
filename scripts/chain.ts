@@ -4,10 +4,11 @@ import { readFileSync } from "node:fs";
 import { createRequire } from "node:module";
 import { dirname, join } from "node:path";
 import {
-  type Abi, type Address, createTestClient, defineChain, type Hex, http, parseEther, parseEventLogs, publicActions, stringToHex, walletActions,
+  type Abi, type Address, createTestClient, defineChain, type Hex, http, parseEther, parseEventLogs, publicActions, stringToHex, walletActions, zeroAddress,
 } from "viem";
 import { collectionAbi, factoryAbi, marketAbi } from "../src/chain/abi.ts";
-import { HOUSE } from "../src/market/house.ts";
+import { HOUSE, workOf } from "../src/market/house.ts";
+import { setOf } from "../src/market/sets.ts";
 import { HOME } from "../src/site.ts";
 import { neighbours } from "./neighbours.ts";
 
@@ -90,6 +91,19 @@ export type Dice = ReturnType<typeof dice>;
 
 const neat = (price: number) => parseEther((Math.max(1, Math.round(price * 20)) / 20).toFixed(2));
 
+interface Deal {
+  /** Seconds until it ends, and until it begins. */
+  lasts?: number;
+  opensIn?: number;
+  /** Where a falling price ends, and after how many seconds. */
+  low?: number;
+  falls?: number;
+  buyer?: Address;
+}
+
+const terms = (price: number, now: number, { lasts = 60 * DAY, opensIn = 0, low = price, falls = 0 }: Deal = {}) =>
+  ({ price: neat(price), endPrice: neat(low), start: now + opensIn, fallsUntil: now + opensIn + falls, expiry: now + opensIn + lasts });
+
 export interface Month {
   days?: number;
   tradesPerDay?: number;
@@ -130,11 +144,12 @@ export async function playMonth(client: Client, local: Local, { days = 30, trade
   const base: Record<string, number> = {};
   const split = (key: string) => key.split("/") as [Address, string];
 
-  const list = async (key: string, price: number, time = 60 * DAY) => {
+  const list = async (key: string, price: number, deal: Deal = {}) => {
     const [collection, id] = split(key);
-    const amount = neat(price);
-    await trade(owner.get(key)!, "list", [[{ collection, tokenId: BigInt(id), price: amount, expiry: clock + time }]]);
-    listed.set(key, amount);
+    await trade(owner.get(key)!, "list", [[{ collection, tokenId: BigInt(id), buyer: deal.buyer ?? zeroAddress, terms: terms(price, clock + 1, deal) }]]);
+    // Whatever not everybody can have right away is left alone by the others.
+    if (deal.buyer || deal.opensIn) listed.delete(key);
+    else listed.set(key, neat(price));
   };
   const buy = async (who: Address, keys: string[]) => {
     const purchases = keys.map((key) => ({ collection: split(key)[0], tokenId: BigInt(split(key)[1]), maxPrice: listed.get(key)! }));
@@ -145,9 +160,11 @@ export async function playMonth(client: Client, local: Local, { days = 30, trade
       listed.delete(key);
     }
   };
-  const offer = async (who: Address, collection: Address, id: string, any: boolean, price: number, time = 14 * DAY) => {
+  /** For one piece, for some of them, or without a word about which for any. */
+  const offer = async (who: Address, collection: Address, what: string | string[] | undefined, price: number) => {
     const amount = neat(price);
-    const receipt = await trade(who, "makeOffer", [collection, BigInt(id), any, amount, clock + time, 0n], amount);
+    const [scope, tokenId, tokens] = what === undefined ? [2, 0n, "0x"] : typeof what === "string" ? [0, BigInt(what), "0x"] : [1, 0n, setOf(what)];
+    const receipt = await trade(who, "makeOffer", [{ collection, scope, tokenId, tokens, amount, expiry: clock + 14 * DAY, replacedOfferId: 0n }], amount);
     return parseEventLogs({ abi: marketAbi, logs: receipt.logs, eventName: "OfferMade" })[0]!.args.offerId;
   };
   const free = (who?: Address) => [...owner.keys()].filter((k) => !auctioned.has(k) && (!who || owner.get(k) === who));
@@ -167,7 +184,7 @@ export async function playMonth(client: Client, local: Local, { days = 30, trade
   const auction = async (key: string, reserve: number) => {
     const [collection, id] = split(key);
     const seller = owner.get(key)!;
-    await trade(seller, "startAuction", [collection, BigInt(id), neat(reserve), DAY]);
+    await trade(seller, "startAuction", [collection, BigInt(id), neat(reserve), 0, DAY]);
     listed.delete(key);
     auctioned.add(key);
     let [at, bid, winner] = [clock, reserve, seller];
@@ -189,9 +206,10 @@ export async function playMonth(client: Client, local: Local, { days = 30, trade
     });
   };
 
-  const create = async (who: Address, details: { name: string; symbol: string; about: string; royaltyBps: number }, folder = "") => {
+  const create = async (who: Address, details: { name: string; symbol: string; about: string; royaltyBps: number; folder?: string; cover?: string }) => {
+    const folder = details.folder ? `${HOME}art/${details.folder}/` : "";
     const receipt = await send(who, factory, factoryAbi as Abi, "create", [
-      { name: details.name, symbol: details.symbol, description: details.about, cover: folder && `${folder}1-l.webp`, folder }, BigInt(details.royaltyBps),
+      { name: details.name, symbol: details.symbol, description: details.about, cover: folder && `${folder}${details.cover}-l.webp`, folder }, BigInt(details.royaltyBps),
     ]);
     return parseEventLogs({ abi: factoryAbi, logs: receipt.logs, eventName: "CollectionCreated" })[0]!.args.collection.toLowerCase() as Address;
   };
@@ -207,11 +225,50 @@ export async function playMonth(client: Client, local: Local, { days = 30, trade
 
   const openHouse = (index: number, prices: readonly [number, number], keep: number[]) => async () => {
     const set = HOUSE[index]!;
-    const address = await create(artist, set, `${HOME}art/${set.folder}/`);
+    const address = await create(artist, set);
     local.house.push(address);
     await send(artist, address, collectionAbi as Abi, "mintSeries", [artist, BigInt(set.pieces.length)]);
     await price(address, set.pieces.length, artist, prices, keep)();
   };
+
+  interface Print {
+    collection: Address;
+    id: bigint;
+    price: bigint;
+    left: number;
+  }
+  const publish = async (who: Address, collection: Address, work: object, file: string[], price: number, { limit = 0, closes = 0, ...deal }: Deal & { limit?: number; closes?: number }): Promise<Print> => {
+    const release = { limit, closesAt: closes, terms: terms(price, clock + 1, { lasts: 150 * DAY, ...deal }) };
+    const receipt = await send(who, collection, collectionAbi as Abi, "publishEdition", [work, file, release]);
+    const id = parseEventLogs({ abi: collectionAbi, logs: receipt.logs, eventName: "EditionPublished" })[0]!.args.editionId;
+    return { collection, id, price: neat(price), left: limit || Number.POSITIVE_INFINITY };
+  };
+  const collect = async (who: Address, print: Print, wanted: number) => {
+    const count = Math.min(wanted, print.left);
+    if (count === 0) return;
+    const receipt = await trade(who, "buyCopies", [print.collection, print.id, BigInt(count), print.price], print.price * BigInt(count));
+    const [minted] = parseEventLogs({ abi: collectionAbi, logs: receipt.logs, eventName: "CopiesMinted" });
+    print.left -= count;
+    for (let i = 0; i < count; i++) {
+      const key = `${print.collection}/${minted!.args.firstTokenId + BigInt(i)}`;
+      owner.set(key, who);
+      worth.set(key, Number(print.price / 10n ** 14n) / 10_000);
+    }
+  };
+  /** People come for it in the hours and days after it opened, most of them early. */
+  const crowd = (print: Print, visits: number, over: number) => {
+    for (let i = 0; i < visits; i++) later.push({ at: clock + Math.floor(over * roll() ** 1.8) + 60, act: () => collect(pick(buyers), print, chance(0.3) ? 2 + Math.floor(roll() * 3) : 1) });
+  };
+  async function openEditions() {
+    const set = HOUSE[2]!;
+    const address = await create(artist, set);
+    local.house.push(address);
+    const [common, coming] = set.editions!.map((piece, i) => workOf(set, piece, `edition-${i + 1}`));
+    crowd(await publish(artist, address, common!, [], 0.1, { limit: 50 }), 18, end - clock);
+    const opens = Math.ceil((end + 2 * DAY) / DAY) * DAY;
+    await publish(artist, address, coming!, [], 0.05, { opensIn: opens - clock, closes: opens + 7 * DAY });
+  }
+
   const others = neighbours(luck);
   const openNeighbour = (index: number, who: Address, prices: readonly [number, number], keep: number[]) => async () => {
     const set = others[index]!;
@@ -220,6 +277,9 @@ export async function playMonth(client: Client, local: Local, { days = 30, trade
       clock += 200;
       await send(who, address, collectionAbi as Abi, "mint", [who, { name, description: about, image: "image/svg+xml", traits }, [stringToHex(svg)]]);
     }
+    const { name, about, traits, svg } = set.edition;
+    const print = await publish(who, address, { name, description: about, image: "image/svg+xml", traits }, [stringToHex(svg)], 0.15, index === 0 ? { limit: 12 } : { closes: end + Math.floor(1.7 * DAY) });
+    crowd(print, 14, end - clock);
     await price(address, set.works.length, who, prices, keep)();
   };
 
@@ -227,6 +287,7 @@ export async function playMonth(client: Client, local: Local, { days = 30, trade
     [0, openHouse(0, [0.8, 3.2], [4, 13])],
     [Math.floor(days * 0.2), openNeighbour(0, people[5]!, [0.2, 0.7], [3])],
     [Math.floor(days * 0.4), openHouse(1, [0.5, 1.8], [3])],
+    [Math.floor(days * 0.5), openEditions],
     [Math.floor(days * 0.62), openNeighbour(1, people[9]!, [0.25, 0.9], [])],
   ];
 
@@ -252,16 +313,19 @@ export async function playMonth(client: Client, local: Local, { days = 30, trade
         const mine = free(who).filter((k) => !listed.has(k));
         if (mine.length === 0) continue;
         const key = pick(mine);
-        await list(key, Math.max(0.3, worth.get(key) ?? 0.5) * between(1.05, 1.5) * (0.8 + mood * 0.2));
+        const price = Math.max(0.3, worth.get(key) ?? 0.5) * between(1.05, 1.5) * (0.8 + mood * 0.2);
+        if (chance(0.15)) await list(key, price * 1.8, { low: price * 0.6, falls: 5 * DAY });
+        else await list(key, price);
       } else if (chosen < 0.92) {
         const key = pick(free().filter((k) => owner.get(k) !== who));
         const [collection, id] = split(key);
-        const any = chance(0.3);
-        const amount = any ? (base[collection] ?? 0.35) * mood * between(0.7, 0.95) : worth.get(key)! * between(0.7, 1.15);
-        const offerId = await offer(who, collection, id, any, amount);
+        const any = chance(0.3) && base[collection] !== undefined;
+        const some = !any && chance(0.2) ? [...new Set([id, ...free().filter((k) => k.startsWith(collection) && chance(0.2)).map((k) => split(k)[1])])] : undefined;
+        const amount = any ? base[collection]! * mood * between(0.7, 0.95) : worth.get(key)! * between(0.7, 1.15);
+        const offerId = await offer(who, collection, any ? undefined : (some ?? id), amount);
         if (chance(0.4) && owner.get(key) !== artist) {
           clock += Math.floor(between(1200, 9000));
-          await trade(owner.get(key)!, "acceptOffer", [offerId, BigInt(id)]);
+          await trade(owner.get(key)!, "acceptOffer", [offerId, BigInt(id), some ? setOf(some) : "0x"]);
           owner.set(key, who);
           worth.set(key, amount);
           listed.delete(key);
@@ -278,7 +342,7 @@ export async function playMonth(client: Client, local: Local, { days = 30, trade
     }
   }
 
-  const [butterflies, glass] = local.house as [Address, Address];
+  const [butterflies, glass, prints] = local.house as [Address, Address, Address];
 
   // The viewer has been here before: a few things are theirs, and one of them is for sale.
   const wanted = [...listed.keys()].filter((k) => k.startsWith(butterflies) || k.startsWith(glass)).slice(3, 7);
@@ -287,6 +351,17 @@ export async function playMonth(client: Client, local: Local, { days = 30, trade
     await buy(viewer, [key]);
   }
   if (wanted[0]) await list(wanted[0], worth.get(wanted[0])! * 1.4);
+
+  // Prices that are on their way down, and things that open later or are kept for one person.
+  const idle = free().filter((k) => !listed.has(k) && owner.get(k) !== viewer && !/\/(3|4|13)$/.test(k));
+  const own = (collection: string) => idle.filter((k) => k.startsWith(collection));
+  const offered = (which: (key: string) => boolean) => [...listed.keys()].find((k) => which(k) && owner.get(k) !== viewer);
+  const falling = own(butterflies)[0];
+  const soon = own(glass)[0] ?? offered((k) => k.startsWith(glass) && !k.endsWith("/3"));
+  const aside = offered((k) => !local.house.some((h) => k.startsWith(h)));
+  if (falling) await list(falling, 3.8, { low: 0.9, falls: 4 * DAY, lasts: 20 * DAY });
+  if (soon) await list(soon, 0.7, { opensIn: 5 * 3600 });
+  if (aside) await list(aside, 0.3, { buyer: viewer });
 
   // Auctions that are open right now: one nearly over, two with hours to go, one still waiting for its first bid.
   const stage = [
@@ -297,20 +372,25 @@ export async function playMonth(client: Client, local: Local, { days = 30, trade
   await passUntil(end - Math.floor(2.55 * 3600));
   for (const { key, reserve, duration, bids } of stage) {
     const [collection, id] = split(key);
-    await trade(owner.get(key)!, "startAuction", [collection, BigInt(id), neat(reserve), duration]);
+    await trade(owner.get(key)!, "startAuction", [collection, BigInt(id), neat(reserve), 0, duration]);
     for (const [i, bid] of bids.entries()) {
       clock += 60 + Math.floor(roll() * 240);
       await trade(buyers[(i * 5 + 2) % buyers.length]!, "placeBid", [collection, BigInt(id)], neat(bid));
     }
   }
-  const quiet = free().find((k) => !listed.has(k) && owner.get(k) !== viewer && !stage.some((s) => s.key === k) && k.startsWith(butterflies));
-  if (quiet) await trade(owner.get(quiet)!, "startAuction", [split(quiet)[0], BigInt(split(quiet)[1]), neat(1.2), DAY]);
+  const [quiet, tomorrow] = own(butterflies).filter((k) => k !== falling);
+  if (quiet) await trade(owner.get(quiet)!, "startAuction", [split(quiet)[0], BigInt(split(quiet)[1]), neat(1.2), 0, DAY]);
+  if (tomorrow) await trade(owner.get(tomorrow)!, "startAuction", [split(tomorrow)[0], BigInt(split(tomorrow)[1]), neat(1), clock + 26 * 3600, DAY]);
 
   for (const key of [...wanted.slice(1), ...[...listed.keys()].slice(0, 3)]) {
     const [collection, id] = split(key);
     clock += 300;
-    await offer(pick(buyers.filter((b) => b !== owner.get(key))), collection, id, false, worth.get(key)! * 0.9);
+    await offer(pick(buyers.filter((b) => b !== owner.get(key))), collection, id, worth.get(key)! * 0.9);
   }
+  const alike = HOUSE[0]!.pieces.flatMap(({ traits }, i) => (traits.some((t) => t.value === "Eyed") ? [String(i + 1)] : []));
+  await offer(buyers[4]!, butterflies, alike, 0.75);
+  const copies = [...owner.keys()].filter((k) => k.startsWith(prints)).map((k) => split(k)[1]);
+  if (copies.length > 0) await offer(buyers[7]!, prints, copies, 0.05);
   clock = Math.max(clock, end);
   await client.setNextBlockTimestamp({ timestamp: BigInt(clock) });
   await client.mine({ blocks: 1 });

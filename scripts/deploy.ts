@@ -1,5 +1,5 @@
 /**
- * Puts the market on Quip's test network: the contracts, our two collections and what is for sale in them.
+ * Puts the market on Quip's test network: the contracts, our own collections and what is for sale in them.
  * Every step is written to src/chain/live.json, so after a failure it can simply be started again.
  * With RPC set to a local chain it is a rehearsal and writes nothing.
  */
@@ -11,7 +11,7 @@ import {
 } from "viem";
 import { collectionAbi, factoryAbi, marketAbi } from "../src/chain/abi.ts";
 import { chain, type Deployment, FAUCET, network, remindExplorer, throughExplorer } from "../src/chain/config.ts";
-import { HOUSE } from "../src/market/house.ts";
+import { HOUSE, workOf } from "../src/market/house.ts";
 import { HOME } from "../src/site.ts";
 import { deployer } from "./key.ts";
 
@@ -42,7 +42,7 @@ async function send(what: string, address: Address, abi: Abi, functionName: stri
   return finish(what, await wallet.writeContract(request));
 }
 /** The explorer cannot say what a new contract will need. These come from a trial on the network and leave room. The rest is given back. */
-const GAS = { Market: 1_400_000_000n, CollectionFactory: 2_500_000_000n };
+const GAS = { Market: 1_500_000_000n, CollectionFactory: 2_500_000_000n };
 async function put(name: keyof typeof GAS, args: unknown[]) {
   const { abi, bytecode } = JSON.parse(readFileSync(join(root, `contracts/out/${name}.sol/${name}.json`), "utf8"));
   const receipt = await finish(name, await wallet.sendTransaction({ data: encodeDeployData({ abi, bytecode: bytecode.object, args }), gas: GAS[name] }));
@@ -70,10 +70,33 @@ if (live.factory === zeroAddress) {
   save();
 }
 
-/** From the cheapest to the dearest. The faucet gives ten at a time, so everybody can buy something. */
-const PRICES: Record<string, [number, number]> = { kaleidoscope: [0.4, 2.6], "under-glass": [0.25, 1.2] };
-const AUCTIONS: Record<string, number> = { kaleidoscope: 4, "under-glass": 3 };
 const DAY = 86_400;
+const LASTS = 179 * DAY;
+const on = (year: number, month: number, day: number, hour = 0) => Date.UTC(year, month - 1, day, hour) / 1000;
+
+/** From the cheapest to the dearest. The faucet gives ten at a time, so everybody can buy something. */
+interface Prices {
+  low: number;
+  high: number;
+  /** Which piece gets cheaper every day for a month, and which one is auctioned, from when on. */
+  falling: number;
+  auctioned: number;
+  opens?: number;
+}
+const PRICES: Record<string, Prices> = {
+  kaleidoscope: { low: 0.4, high: 2.6, falling: 14, auctioned: 4 },
+  "under-glass": { low: 0.25, high: 1.2, falling: 7, auctioned: 3, opens: on(2026, 12, 29, 18) },
+};
+/** What a copy costs, and how many there will be or in which days they can be collected. */
+const COPIES: Record<string, { price: string; limit: number; opens?: number; closes?: number }[]> = {
+  "many-of-a-kind": [
+    { price: "0.1", limit: 50 },
+    { price: "0.05", limit: 0, opens: on(2027, 1, 1), closes: on(2027, 1, 8) },
+  ],
+};
+
+const lastBlock = async () => Number((await reader.getBlock()).timestamp);
+const neat = (price: number) => parseEther((Math.round(price * 20) / 20).toFixed(2));
 
 for (const [i, set] of HOUSE.entries()) {
   const folder = `${HOME}art/${set.folder}/`;
@@ -86,25 +109,37 @@ for (const [i, set] of HOUSE.entries()) {
   }
   const collection = live.house[i]!;
   const count = set.pieces.length;
-  const minted = await reader.readContract({ address: collection, abi: collectionAbi, functionName: "totalSupply" });
-  if (minted === 0n) await send(`${set.name}, ${count} pieces`, collection, collectionAbi as Abi, "mintSeries", [account.address, BigInt(count)]);
+  const prices = PRICES[set.folder];
+  if (prices) {
+    const minted = await reader.readContract({ address: collection, abi: collectionAbi, functionName: "totalSupply" });
+    if (minted === 0n) await send(`${set.name}, ${count} pieces`, collection, collectionAbi as Abi, "mintSeries", [account.address, BigInt(count)]);
 
-  const auctioned = AUCTIONS[set.folder]!;
-  const [low, high] = PRICES[set.folder]!;
-  const now = Number((await reader.getBlock()).timestamp);
-  const inputs = [];
-  for (let id = 1; id <= count; id++) {
-    // Every fifth piece has no price, so there is something to make an offer for.
-    if (id === auctioned || id % 5 === 0) continue;
-    const [seller] = await reader.readContract({ address: live.market, abi: marketAbi, functionName: "listings", args: [collection, BigInt(id)] });
-    if (seller !== zeroAddress) continue;
-    const luck = ((id * 7919) % 97) / 97;
-    inputs.push({ collection, tokenId: BigInt(id), price: parseEther((Math.round((low + (high - low) * luck ** 1.6) * 20) / 20).toFixed(2)), expiry: now + 179 * DAY });
+    const { low, high, falling, auctioned, opens = 0 } = prices;
+    const now = await lastBlock();
+    const inputs = [];
+    for (let id = 1; id <= count; id++) {
+      // Every fifth piece has no price, so there is something to make an offer for.
+      if (id === auctioned || id % 5 === 0) continue;
+      const [seller] = await reader.readContract({ address: live.market, abi: marketAbi, functionName: "listings", args: [collection, BigInt(id)] });
+      if (seller !== zeroAddress) continue;
+      const luck = ((id * 7919) % 97) / 97;
+      const price = neat(id === falling ? high : low + (high - low) * luck ** 1.6);
+      const terms = { price, endPrice: id === falling ? neat(low) : price, start: now, fallsUntil: now + 30 * DAY, expiry: now + LASTS };
+      inputs.push({ collection, tokenId: BigInt(id), buyer: zeroAddress, terms });
+    }
+    if (inputs.length > 0) await send(`${set.name}, ${inputs.length} for sale`, live.market, marketAbi as Abi, "list", [inputs]);
+
+    const [seller] = await reader.readContract({ address: live.market, abi: marketAbi, functionName: "auctions", args: [collection, BigInt(auctioned)] });
+    if (seller === zeroAddress) await send(`${set.name}, an auction`, live.market, marketAbi as Abi, "startAuction", [collection, BigInt(auctioned), neat(low), opens, 3 * DAY]);
   }
-  if (inputs.length > 0) await send(`${set.name}, ${inputs.length} for sale`, live.market, marketAbi as Abi, "list", [inputs]);
 
-  const [seller] = await reader.readContract({ address: live.market, abi: marketAbi, functionName: "auctions", args: [collection, BigInt(auctioned)] });
-  if (seller === zeroAddress) await send(`${set.name}, an auction`, live.market, marketAbi as Abi, "startAuction", [collection, BigInt(auctioned), parseEther(String(low)), 3 * DAY]);
+  const published = Number(await reader.readContract({ address: collection, abi: collectionAbi, functionName: "editionCount" }));
+  for (const [k, { price, limit, opens = 0, closes = 0 }] of (COPIES[set.folder] ?? []).entries()) {
+    if (k < published) continue;
+    const piece = set.editions![k]!;
+    const terms = { price: parseEther(price), endPrice: parseEther(price), start: opens, fallsUntil: 0, expiry: closes || (await lastBlock()) + LASTS };
+    await send(`${set.name}, ${piece.name}`, collection, collectionAbi as Abi, "publishEdition", [workOf(set, piece, `edition-${k + 1}`), [], { limit, closesAt: closes, terms }]);
+  }
 }
 
 console.log(`Done. It cost ${Number(formatEther(spent)).toFixed(3)} AGLS.`);
