@@ -8,13 +8,15 @@ import { canLive } from "../butterfly/stage.ts";
 import { useWallet } from "../chain/wallet.ts";
 import { buy } from "../market/actions.ts";
 import { houseOf, useCard } from "../market/cards.ts";
-import { pathOf, piecePath } from "../market/paths.ts";
-import { type Collection, liveListing, type Piece, type State } from "../market/state.ts";
+import { itemPath, pathOf } from "../market/paths.ts";
+import { askOf } from "../market/queries.ts";
+import type { Collection, Piece, State } from "../market/state.ts";
 import { Alive } from "../ui/Alive.tsx";
-import { Art, Button, Price, useBusy, wallOf } from "../ui/bits.tsx";
+import { Art, Button, useBusy, wallOf } from "../ui/bits.tsx";
 import { Flying, takeOff } from "../ui/flight.tsx";
 import { panel } from "../ui/panels.ts";
 import { Link } from "../ui/router.tsx";
+import { Standing } from "../ui/Standing.tsx";
 
 /** The eye on the wing of the Peacock. */
 const VIEW = CLOSEUPS.findIndex((c) => c.name === "Watchman");
@@ -118,16 +120,15 @@ function Found({ state, glass, piece, now, there, onLeave }: { state: State; gla
   const card = useCard(state, piece);
   const me = useWallet().address;
   const [busy, run] = useBusy();
-  const listing = liveListing(state, piece, now);
   return (
     <aside className={there ? "found there" : "found"} inert={!there}>
       <p>You are looking at</p>
       <h2>{card.name}</h2>
       <p className="found-about">{card.about}</p>
-      <p><Link to={pathOf(glass)}>{glass.name}</Link>, no. {piece.id}. {listing ? <Price value={listing.price} /> : piece.auction ? "In an auction." : "Not for sale."}</p>
+      <p><Link to={pathOf(glass)}>{glass.name}</Link>, no. {piece.id}. <Standing state={state} item={piece} now={now} /></p>
       <div className="acts">
-        {listing && piece.owner !== me && <Button look="main" busy={busy} onClick={() => (me ? run(() => buy([{ piece, name: card.name, image: card.small }])) : panel.set("wallet"))}>Buy now</Button>}
-        <Link to={piecePath(state, piece)} className="button quiet" onClick={onLeave}>Open it</Link>
+        {askOf(state, piece, now, me) !== undefined && piece.owner !== me && <Button look="main" busy={busy} onClick={() => (me ? run(() => buy([{ piece, name: card.name, image: card.small }])) : panel.set("wallet"))}>Buy now</Button>}
+        <Link to={itemPath(state, piece)} className="button quiet" onClick={onLeave}>Open it</Link>
         <Link to={pathOf(glass)} className="text-button">All {glass.pieces.size}</Link>
       </div>
     </aside>

@@ -1,9 +1,8 @@
 import { type PointerEvent, useEffect, useMemo, useState } from "react";
 import { faceOf, houseOf, quickCard, useCard } from "../market/cards.ts";
-import { pathOf, piecePath } from "../market/paths.ts";
-import { isHidden } from "../market/hidden.ts";
-import { DAY, openAuctions, shownCollections, shownPieces, sortPieces, summarize } from "../market/queries.ts";
-import { type Collection, liveListing, type Piece, type State } from "../market/state.ts";
+import { itemPath, pathOf } from "../market/paths.ts";
+import { askOf, comingUp, DAY, inOrder, itemsIn, openAuctions, priceOf, shownCollections, shownHappenings, shownItems, sortItems, summarize } from "../market/queries.ts";
+import { type Collection, isEdition, type Item, type Piece, type State } from "../market/state.ts";
 import { useMarket } from "../market/store.ts";
 import { Art, Price, useNow, wallOf } from "../ui/bits.tsx";
 import { Drop, dropped } from "../ui/Drop.tsx";
@@ -11,9 +10,12 @@ import { Flying, takeOff } from "../ui/flight.tsx";
 import { History } from "../ui/History.tsx";
 import { PieceCard } from "../ui/PieceCard.tsx";
 import { Link, usePlace } from "../ui/router.tsx";
+import { Standing } from "../ui/Standing.tsx";
+import { Crowd, pickCrowd } from "./Crowd.tsx";
 import { Dive } from "./Dive.tsx";
 import { Opening } from "./Opening.tsx";
 import { Room } from "./Room.tsx";
+import { Soon } from "./Soon.tsx";
 import { Waiting } from "./Waiting.tsx";
 
 export function Home() {
@@ -23,14 +25,16 @@ export function Home() {
   useEffect(() => {
     document.title = "Imago, a market for art on Quip";
   }, []);
-  const drawer = useMemo(() => shownPieces(state).filter((p) => houseOf(state.collections.get(p.collection))?.folder === "kaleidoscope").sort((a, b) => Number(a.id) - Number(b.id)), [state, version]);
+  const drawer = useMemo(() => inOrder(shownItems(state).filter((p): p is Piece => !isEdition(p) && houseOf(state.collections.get(p.collection))?.folder === "kaleidoscope")), [state, version]);
   const best = useMemo(() => pickBest(state, drawer, now), [state, drawer, now]);
   if (waiting) return <Waiting />;
 
   const auctions = openAuctions(state, now).slice(0, 5);
-  const fresh = sortPieces(state, shownPieces(state).filter((p) => liveListing(state, p, now)), "recent", now).slice(0, 8);
-  const sets = shownCollections(state).filter((c) => c.pieces.size > 2).sort((a, b) => Number(b.volume - a.volume)).slice(0, 5);
-  const sales = state.happenings.filter((h) => h.kind === "sale" && !isHidden(h)).slice(-6).reverse();
+  const fresh = sortItems(state, shownItems(state).filter((p) => askOf(state, p, now) !== undefined), "recent", now).slice(0, 8);
+  const crowd = pickCrowd(state, now);
+  const soon = comingUp(state, shownItems(state), now).slice(0, 4);
+  const sets = shownCollections(state).filter((c) => c.pieces.size > 2 || c.editions.size > 1).sort((a, b) => Number(b.volume - a.volume)).slice(0, 5);
+  const sales = shownHappenings(state).filter((h) => h.kind === "sale").slice(-60).reverse();
 
   return (
     <>
@@ -44,16 +48,23 @@ export function Home() {
             <div className="covers">{sets.map((collection) => <Cover key={collection.address} state={state} collection={collection} now={now} />)}</div>
           </section>
         )}
+        {crowd && <Crowd state={state} edition={crowd} now={now} />}
         {fresh.length > 0 && (
           <section>
             <header className="head"><h2>Just listed</h2><Link to="/explore">Everything for sale</Link></header>
             <div className="grid">{fresh.map((piece) => <PieceCard key={piece.key} state={state} piece={piece} now={now} spot="fresh" />)}</div>
           </section>
         )}
+        {soon.length > 0 && (
+          <section>
+            <header className="head"><h2>Opening soon</h2><Link to="/explore?show=soon">All of it</Link></header>
+            <div className="soons">{soon.map((item) => <Soon key={item.key} state={state} item={item} now={now} />)}</div>
+          </section>
+        )}
         {sales.length > 0 && (
           <section>
             <header className="head"><h2>Latest sales</h2><Link to="/activity">All activity</Link></header>
-            <History state={state} happenings={sales} withPiece />
+            <History state={state} happenings={sales} withPiece most={6} />
           </section>
         )}
         <section className="invite wall" style={wallOf(["#ffe9a9", "#f4c654"])}>
@@ -74,7 +85,7 @@ function pickBest(state: State, drawer: Piece[], now: number): Piece[] {
   const today = Math.floor(now / DAY);
   const luck = (p: Piece) => Math.imul(Number(p.id) * 7919 + today * 104_729, 2_654_435_761) >>> 0;
   return drawer
-    .filter((p) => liveListing(state, p, now))
+    .filter((p) => askOf(state, p, now) !== undefined)
     .sort((a, b) => luck(a) - luck(b))
     .slice(0, 5);
 }
@@ -82,33 +93,33 @@ function pickBest(state: State, drawer: Piece[], now: number): Piece[] {
 /** A collection to leaf through: the pointer goes over its pieces from left to right. */
 function Cover({ state, collection, now }: { state: State; collection: Collection; now: number }) {
   const facts = summarize(state, collection, now);
-  const pieces = useMemo(() => [...collection.pieces.values()].sort((a, b) => Number(a.id) - Number(b.id)).slice(0, 24), [collection, collection.pieces.size]);
+  const pieces = useMemo(() => inOrder(itemsIn(collection)).slice(0, 24), [collection, collection.pieces.size, collection.editions.size]);
   const [at, setAt] = useState<number>();
   const piece = at === undefined ? faceOf(collection)! : pieces[at]!;
   const card = useCard(state, piece);
-  const listing = liveListing(state, piece, now);
+  const open = (item: Item) => priceOf(state, item, now) !== undefined;
 
   const seek = (event: PointerEvent<HTMLElement>) => {
     if (event.pointerType !== "mouse") return;
     const box = event.currentTarget.getBoundingClientRect();
     setAt(Math.min(pieces.length - 1, Math.max(0, Math.floor(((event.clientX - box.x) / box.width) * pieces.length))));
   };
-  const open = () => {
+  const load = () => {
     for (const one of pieces) if (quickCard(state, one).medium) new Image().src = quickCard(state, one).medium!;
   };
 
   return (
     <article className="cover" style={wallOf(card.wall)}>
-      <Link to={at === undefined ? pathOf(collection) : piecePath(state, piece)} className="cover-top" aria-label={at === undefined ? collection.name : card.name} onPointerEnter={open} onPointerMove={seek} onPointerLeave={() => setAt(undefined)} onClick={() => at !== undefined && takeOff(`cover|${piece.key}`)}>
+      <Link to={at === undefined ? pathOf(collection) : itemPath(state, piece)} className="cover-top" aria-label={at === undefined ? collection.name : card.name} onPointerEnter={load} onPointerMove={seek} onPointerLeave={() => setAt(undefined)} onClick={() => at !== undefined && takeOff(`cover|${piece.key}`)}>
         <Flying spot="cover" pieceKey={piece.key}><div className={card.portrait && !card.portrait.near ? "cover-picture open" : "cover-picture"}><Art key={piece.key} card={card} size="large" eager={at !== undefined} /></div></Flying>
-        <span className="cover-tag"><b>{card.name}</b>{listing ? <Price value={listing.price} /> : piece.auction ? "In an auction" : "Not for sale"}</span>
-        <span className="cover-pages" aria-hidden>{pieces.map((p, i) => <i key={p.key} className={`${i === at ? "at" : ""} ${liveListing(state, p, now) || p.auction ? "" : "gone"}`} />)}</span>
+        <span className="cover-tag"><b>{card.name}</b><Standing state={state} item={piece} now={now} /></span>
+        <span className="cover-pages" aria-hidden>{pieces.map((p, i) => <i key={p.key} className={`${i === at ? "at" : ""} ${open(p) ? "" : "gone"}`} />)}</span>
       </Link>
       <div className="cover-words">
         <h3><Link to={pathOf(collection)}>{collection.name || "Unnamed"}</Link></h3>
         <dl>
           <div><dt>Floor</dt><dd>{facts.floor === undefined ? "None" : <Price value={facts.floor} />}</dd></div>
-          <div><dt>For sale</dt><dd>{facts.listed} of {collection.pieces.size}</dd></div>
+          <div><dt>For sale</dt><dd>{facts.listed} of {facts.size}</dd></div>
           {facts.volume > 0n && <div><dt>Traded</dt><dd><Price value={facts.volume} /></dd></div>}
         </dl>
       </div>

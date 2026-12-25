@@ -6,9 +6,9 @@ import { canLive, flyHome } from "../butterfly/stage.ts";
 import { useWallet } from "../chain/wallet.ts";
 import { buy } from "../market/actions.ts";
 import { quickCard, useCard } from "../market/cards.ts";
-import { pathOf, piecePath } from "../market/paths.ts";
-import { priceOf } from "../market/queries.ts";
-import { liveListing, type Piece, type State } from "../market/state.ts";
+import { itemPath, pathOf } from "../market/paths.ts";
+import { askOf, priceOf } from "../market/queries.ts";
+import type { Piece, State } from "../market/state.ts";
 import { Alive } from "../ui/Alive.tsx";
 import { type Order, ORDERS, type Plan, WALLS } from "../ui/arrange.ts";
 import { Art, Button, useBusy, wallOf } from "../ui/bits.tsx";
@@ -138,7 +138,7 @@ export function Opening({ state, best, all, now }: { state: State; best: Piece[]
 
 /** What there is to see in each order. Only the words change, so only they move. */
 function SwarmWords({ state, pieces, order, now }: { state: State; pieces: Piece[]; order: Order; now: number }) {
-  const listed = pieces.filter((p) => liveListing(state, p, now)).length;
+  const listed = pieces.filter((p) => askOf(state, p, now) !== undefined).length;
   const prices = pieces.flatMap((p) => priceOf(state, p, now) ?? []).sort((a, b) => (a < b ? -1 : 1));
   const kinds = new Set(pieces.map((p) => quickCard(state, p).traits.find((t) => t.name === "Wings")?.value)).size;
   const [title, text] = {
@@ -173,9 +173,9 @@ function Hero({ state, shown, next, best, now, life, onTurn, onShow, onLook }: H
   const { address, balance } = useWallet();
   const { go } = usePlace();
   const [busy, run] = useBusy();
-  const listing = liveListing(state, shown, now);
+  const price = askOf(state, shown, now, address);
   const collection = state.collections.get(shown.collection)!;
-  const path = piecePath(state, shown);
+  const path = itemPath(state, shown);
   const list = best.includes(shown) ? best : [shown, ...best.slice(0, 4)];
   const turning = !chosen && !busy && best.length > 1;
 
@@ -203,10 +203,10 @@ function Hero({ state, shown, next, best, now, life, onTurn, onShow, onLook }: H
       <Title key={shown.key} name={card.name} out={next !== undefined} />
       <div className="hero-deal">
         <p><Link to={pathOf(collection)}>{collection.name}</Link>, no. {shown.id}</p>
-        {listing ? <strong className="hero-price">{coins(listing.price)} <i>AGLS</i></strong> : <strong className="hero-price">Just sold</strong>}
+        {price !== undefined ? <strong className="hero-price">{coins(price)} <i>AGLS</i></strong> : <strong className="hero-price">Just sold</strong>}
         <div className="acts">
-          {listing && shown.owner !== address && (
-            <Button look="main" busy={busy} onClick={() => (address ? run(take) : panel.set("wallet"))}>{balance !== undefined && balance < listing.price ? "Not enough AGLS" : "Buy now"}</Button>
+          {price !== undefined && shown.owner !== address && (
+            <Button look="main" busy={busy} onClick={() => (address ? run(take) : panel.set("wallet"))}>{balance !== undefined && balance < price ? "Not enough AGLS" : "Buy now"}</Button>
           )}
           <Link to={path} className="button quiet" onClick={onLook}>Look closer</Link>
         </div>
