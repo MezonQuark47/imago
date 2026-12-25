@@ -103,18 +103,23 @@ export function Who({ address, me, size = 20 }: { address: string; me?: string; 
   );
 }
 
-const shown = new Set<string>();
+/** Every picture that has been on the screen, and how wide it is for its height. */
+const shown = new Map<string, number>();
+export const shapeOf = (src: string | undefined) => shown.get(src ?? "") ?? 1;
 
 /** A picture that is never an empty box: first the colors of its wall, then itself. */
-export function Art({ card, size = "small", eager }: { card: Card; size?: "small" | "medium" | "large"; eager?: boolean }) {
+export function Art({ card, size = "small", eager, onReady }: { card: Card; size?: "small" | "medium" | "large"; eager?: boolean; onReady?: () => void }) {
   const src = card[size];
   const image = useRef<HTMLImageElement>(null);
   const [ready, setReady] = useState(() => (src ? shown.has(src) : false));
+  const arrive = () => {
+    const { naturalWidth: w, naturalHeight: h } = image.current!;
+    shown.set(src!, w && h ? w / h : 1);
+    setReady(true);
+    onReady?.();
+  };
   useEffect(() => {
-    if (src && image.current?.complete && image.current.naturalWidth > 0) {
-      shown.add(src);
-      setReady(true);
-    }
+    if (src && image.current?.complete && image.current.naturalWidth > 0) arrive();
   }, [src]);
   // Until the large file is here, the smaller one that everybody has just looked at does the job.
   const standIn = useMemo(() => (src && shown.has(src) ? undefined : [card.medium, card.small].find((s) => s !== undefined && s !== src && shown.has(s))), [src]);
@@ -123,13 +128,10 @@ export function Art({ card, size = "small", eager }: { card: Card; size?: "small
       {src && (
         <img
           ref={image} src={src} alt={card.name} draggable={false} decoding="async" loading={eager ? "eager" : "lazy"} className={ready ? "ready" : ""}
-          onLoad={() => {
-            shown.add(src);
-            setReady(true);
-          }}
+          onLoad={arrive}
         />
       )}
-      {card.broken && <em>This picture could not be found</em>}
+      {card.broken && <em>{card.hidden ? "Not shown here" : "This picture could not be found"}</em>}
     </span>
   );
 }
@@ -183,4 +185,8 @@ const ICONS = {
   next: "M10 5l7 7-7 7",
   bag: "M5 8.5h14V20H5zM9 8.5V7a3 3 0 0 1 6 0v1.5",
   copy: "M9 9h10v10H9zM5 15V5h10",
+  star: "M12 4l2.5 5.2 5.7.7-4.2 3.9 1.1 5.7L12 16.7l-5.1 2.8L8 13.8 3.8 9.9l5.7-.7z",
+  link: "M10 14a4 4 0 0 0 5.7 0l3-3a4 4 0 0 0-5.7-5.7l-1 1M14 10a4 4 0 0 0-5.7 0l-3 3a4 4 0 0 0 5.7 5.7l1-1",
+  bell: "M5.5 17h13M7.5 17v-6a4.5 4.5 0 0 1 9 0v6M12 6.5V4.5M10.5 20h3",
+  whole: "M14 5h5v5M10 19H5v-5M19 5l-6 6M5 19l6-6",
 } as const;

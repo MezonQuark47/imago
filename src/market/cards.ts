@@ -8,6 +8,7 @@ import { client, deployment, edition, isLocal } from "../chain/config.ts";
 import { HOME } from "../site.ts";
 import { shared } from "../ui/shared.ts";
 import { colorName, PLAIN_WALL, wallFor } from "./colors.ts";
+import { isHidden } from "./hidden.ts";
 import { HOUSE, type Trait } from "./house.ts";
 import type { Collection, Piece, State } from "./state.ts";
 import { tintOf } from "./tint.ts";
@@ -26,8 +27,9 @@ export interface Card {
   color?: string;
   /** Set for butterflies that can come alive. */
   portrait?: Portrait;
-  /** Set when the text or the picture could not be found. */
+  /** Set when the text or the picture could not be found, or is not shown on purpose. */
   broken?: boolean;
+  hidden?: boolean;
 }
 
 interface Stored {
@@ -54,6 +56,7 @@ const traitColor = (traits: Trait[]) => traits.find((t) => /^colou?r$/i.test(t.n
 
 /** Everything that can be said without asking the chain. */
 export function quickCard(state: State, piece: Piece): Card {
+  if (isHidden(piece)) return { name: `#${piece.id}`, about: "", traits: [], wall: PLAIN_WALL, broken: true, hidden: true };
   const done = loaded.get(piece.key) ?? known.get(piece.key);
   if (done) return done;
   const collection = state.collections.get(piece.collection);
@@ -85,7 +88,7 @@ export function useCard(state: State, piece: Piece): Card {
     return () => set.delete(listener);
   }, () => loaded.get(key));
   const card = quickCard(state, piece);
-  const missing = !card.portrait && !loaded.has(key);
+  const missing = !card.portrait && !card.hidden && !loaded.has(key);
   useEffect(() => {
     if (missing) void load(piece);
   }, [missing, key]);
