@@ -68,12 +68,14 @@ interface FormProps {
   thing?: Named;
   best?: bigint;
   floor?: bigint;
+  /** What it, or the cheapest one, can be bought for right away. */
+  price?: bigint;
   /** The offer that is being changed, if there already is one. */
   earlier?: Offer;
   onDone: () => void;
 }
 
-export function OfferForm({ collection, thing, best, floor, earlier, onDone }: FormProps) {
+export function OfferForm({ collection, thing, best, floor, price, earlier, onDone }: FormProps) {
   const { address, balance } = useWallet();
   const [amount, setAmount] = useState(earlier ? typed(earlier.amount) : "");
   const [days, setDays] = useState<number>(7);
@@ -98,6 +100,7 @@ export function OfferForm({ collection, thing, best, floor, earlier, onDone }: F
     <div className="form">
       <Amount label={thing ? "Your offer" : `Your offer for any ${what}`} value={amount} onChange={setAmount} hints={hints} autoFocus />
       <Choice label="How long it stands" options={LASTS} value={days} onChange={setDays} />
+      {value !== undefined && price !== undefined && value >= price && <p className="problem">{thing ? "It is" : "The cheapest one is"} for sale at {coins(price)} AGLS. You can simply buy it.</p>}
       <Button look="main" busy={busy} disabled={!value || short} onClick={go}>
         {!address ? "Connect a wallet" : short ? "Not enough AGLS in your wallet" : value ? `Offer ${coins(value)} AGLS` : "Make the offer"}
       </Button>

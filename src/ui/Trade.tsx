@@ -5,7 +5,7 @@ import { FAUCET } from "../chain/config.ts";
 import { useWallet } from "../chain/wallet.ts";
 import { buy, cancelAuction, give, list, type Named, placeBid, settleAuction, startAuction, unlist } from "../market/actions.ts";
 import { toggle, useCart } from "../market/cart.ts";
-import { offersFor, summarize } from "../market/queries.ts";
+import { doubtAbout, offersFor, summarize } from "../market/queries.ts";
 import { type Auction, type Collection, liveListing, minimumBid, type Offer, phaseOf, type Piece, type State, topBid } from "../market/state.ts";
 import { Button, Countdown, Icon, Price, Roll, useBusy, useNow, useSecond, Who } from "./bits.tsx";
 import { Amount, Choice, LASTS, until } from "./fields.tsx";
@@ -13,7 +13,7 @@ import { OfferForm, OfferList } from "./Offers.tsx";
 import { panel } from "./panels.ts";
 import { Share, useShare } from "./Share.tsx";
 import { Tray } from "./Tray.tsx";
-import { ago, coins, left, percent, readCoins, span, typed } from "./words.ts";
+import { ago, coins, left, readCoins, span, tooCheap, typed } from "./words.ts";
 
 interface Props {
   state: State;
@@ -45,6 +45,7 @@ export function Trade(props: Props) {
             <Buyer {...props} offers={offers} offering={offering} onOffer={setOffering} />
           </Tray>
         )}
+      <Numbers {...props} best={offers[0]} />
       {offers.length > 0 && (
         <section className="offer-box">
           <h2>{offers.length === 1 ? "One offer" : `${offers.length} offers`}</h2>
@@ -53,6 +54,15 @@ export function Trade(props: Props) {
       )}
     </div>
   );
+}
+
+/** What a price can be measured against. */
+function Numbers({ state, collection, piece, best }: Props & { best?: Offer }) {
+  const { floor } = summarize(state, collection, useNow());
+  const numbers = [["Floor", floor], ["Last sale", piece.sales.at(-1)?.price], ["Best offer", best?.amount]] as const;
+  const known = numbers.flatMap(([name, value]) => (value === undefined ? [] : [[name, value] as const]));
+  if (known.length === 0) return null;
+  return <dl className="numbers">{known.map(([name, value]) => <div key={name}><dt>{name}</dt><dd><Price value={value} /></dd></div>)}</dl>;
 }
 
 function Worth({ label, value, children }: { label: ReactNode; value?: bigint; children?: ReactNode }) {
@@ -83,7 +93,7 @@ function Buyer({ state, collection, piece, thing, offers, offering, onOffer }: P
   if (offering) {
     return (
       <section>
-        <OfferForm key={offering === true ? "new" : offering.offerId} collection={collection} thing={thing} best={best} floor={listing?.price ?? floor} earlier={offering === true ? undefined : offering} onDone={() => onOffer(undefined)} />
+        <OfferForm key={offering === true ? "new" : offering.offerId} collection={collection} thing={thing} best={best} floor={listing?.price ?? floor} price={listing?.price} earlier={offering === true ? undefined : offering} onDone={() => onOffer(undefined)} />
       </section>
     );
   }
@@ -191,9 +201,10 @@ function SellForm({ state, collection, piece, thing, listed, onDone }: Props & {
   const [sure, setSure] = useState(false);
   const share = useShare(state, collection, piece.id);
   const value = readCoins(amount);
-  const { floor } = summarize(state, collection, useNow());
+  const now = useNow();
+  const { floor } = summarize(state, collection, now);
   const last = piece.sales.at(-1)?.price;
-  const cheap = way === "price" && value !== undefined && floor !== undefined && value * 2n < floor;
+  const doubt = way === "price" && value ? doubtAbout(state, piece, value, now) : undefined;
 
   const hints: [string, bigint][] = [];
   if (floor) hints.push(["Floor", floor]);
@@ -203,7 +214,7 @@ function SellForm({ state, collection, piece, thing, listed, onDone }: Props & {
     setAmount(next);
   };
   const go = () => {
-    if (cheap && !sure) return setSure(true);
+    if (doubt && !sure) return setSure(true);
     run(async () => {
       if (way === "price" ? await list([thing], [value!], until(days)) : await startAuction(thing, value!, duration)) onDone();
     });
@@ -215,8 +226,8 @@ function SellForm({ state, collection, piece, thing, listed, onDone }: Props & {
       <Amount label={way === "price" ? "Price" : "Bids start at"} value={amount} onChange={change} hints={hints} autoFocus />
       {way === "price" ? <Choice label="For how long" options={LASTS} value={days} onChange={setDays} /> : <Choice label="How long it runs" options={LENGTHS} value={duration} onChange={setDuration} />}
       <Share value={value} share={share} lead={way === "price" ? "You get" : "You get at least"} />
-      {cheap && <p className="problem">This is {percent(1 - Number((value * 1000n) / floor) / 1000)} under the floor of {coins(floor)} AGLS.</p>}
-      <Button look="main" busy={busy} disabled={!value} onClick={go}>{cheap && sure ? "Yes, list it anyway" : way === "price" ? "List it" : "Start the auction"}</Button>
+      {doubt && <p className="problem">{tooCheap(value!, doubt)}{doubt.why === "offer" && " You can accept that below."}</p>}
+      <Button look="main" busy={busy} disabled={!value} onClick={go}>{doubt && sure ? "Yes, list it anyway" : way === "price" ? "List it" : "Start the auction"}</Button>
       <p className="note">{way === "price" ? "It stays in your wallet until somebody buys it." : "The clock starts with the first bid. Until then you can cancel."}</p>
     </div>
   );

@@ -5,6 +5,7 @@ import { createAndMint, mint } from "../market/actions.ts";
 import { wallFor } from "../market/colors.ts";
 import { pathOf } from "../market/paths.ts";
 import { MOST_PARTS, type Packed, pack } from "../market/picture.ts";
+import { firstNamed } from "../market/queries.ts";
 import { peek, useMarket } from "../market/store.ts";
 import { tintOf } from "../market/tint.ts";
 import { Button, Icon, useBusy, wallOf } from "../ui/bits.tsx";
@@ -117,6 +118,7 @@ export function Create() {
         {!into && (
           <div className="new-set">
             <Field label="Name of the collection"><input value={set.name} maxLength={60} onChange={(event) => setSet({ ...set, name: event.target.value })} /></Field>
+            {firstNamed(state, set.name) && <p className="problem">There already is a collection with this name. Yours would carry a note that says so.</p>}
             <Field label="What it is about"><input value={set.about} maxLength={300} onChange={(event) => setSet({ ...set, about: event.target.value })} /></Field>
             <div className="field">
               <span>Your share of every later sale</span>
