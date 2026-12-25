@@ -1,9 +1,9 @@
 import { type PointerEvent, useMemo, useState } from "react";
 import { formatEther } from "viem";
 import { quickCard, useCard } from "../market/cards.ts";
-import { piecePath } from "../market/paths.ts";
-import { DAY, floorAt, type FloorStep, floorSteps } from "../market/queries.ts";
-import type { Collection, Piece, Sale, State } from "../market/state.ts";
+import { itemPath } from "../market/paths.ts";
+import { DAY, floorOver, type Stretch } from "../market/queries.ts";
+import type { Ask, Collection, Piece, Sale, State } from "../market/state.ts";
 import { Art, Price, wallOf } from "./bits.tsx";
 import { Link } from "./router.tsx";
 import { ago, coins, day, dayOf } from "./words.ts";
@@ -18,33 +18,27 @@ function steps(top: number): number[] {
   return Array.from({ length: Math.ceil(top / step) + 1 }, (_, i) => +(i * step).toPrecision(6));
 }
 
-/** The floor between two moments. It stays level until somebody lists or buys the cheapest piece. */
-function levels(all: FloorStep[], floor: bigint | undefined, from: number, now: number): { at: number; floor?: number }[] {
-  const some = [{ time: from, floor: floorAt(all, from) }, ...all.filter((s) => s.time > from), { time: now, floor }];
-  return some.map((s) => ({ at: (s.time - from) / (now - from), floor: s.floor === undefined ? undefined : value(s.floor) }));
-}
-
-/** Goes level, then up or down, and leaves a gap where nothing was for sale. */
-const stairs = (parts: ReturnType<typeof levels>, x: (at: number) => number, y: (floor: number) => number) =>
-  parts.map(({ at, floor }, i) => {
-    if (floor === undefined) return "";
-    const end = x(parts[i + 1]?.at ?? at).toFixed(1);
-    return `${parts[i - 1]?.floor === undefined ? `M${x(at).toFixed(1)} ${y(floor).toFixed(1)}` : `V${y(floor).toFixed(1)}`}H${end}`;
+/** Level, or down with a price that falls, and a gap wherever nothing was for sale. */
+const lineOf = (parts: Stretch[], x: (time: number) => number, y: (price: number) => number) =>
+  parts.map(({ from, to, high, low }, i) => {
+    const [top, end] = [y(value(high)).toFixed(1), `${x(to).toFixed(1)} ${y(value(low)).toFixed(1)}`];
+    return `${parts[i - 1]?.to === from ? `V${top}` : `M${x(from).toFixed(1)} ${top}`}L${end}`;
   }).join("");
 
 /** The floor of thirty days, small enough for a row of a table. */
-export function FloorLine({ steps: all, floor, from, now }: { steps: FloorStep[]; floor?: bigint; from: number; now: number }) {
-  const parts = levels(all, floor, from, now);
-  const known = parts.flatMap((p) => p.floor ?? []);
-  if (known.length === 0) return null;
-  const [low, high] = [Math.min(...known), Math.max(...known)];
-  const y = (n: number) => (high === low ? 22 : 40 - ((n - low) / (high - low)) * 36);
-  const words = high === low ? `${low} AGLS all the time` : `Between ${low} and ${high} AGLS`;
+export function FloorLine({ asks, from, now }: { asks: Ask[]; from: number; now: number }) {
+  const parts = floorOver(asks, from, now);
+  const last = parts.at(-1);
+  if (!last) return null;
+  const all = parts.flatMap(({ high, low }) => [high, low]);
+  const [low, high] = [all.reduce((a, b) => (b < a ? b : a)), all.reduce((a, b) => (b > a ? b : a))];
+  const y = (n: number) => (high === low ? 22 : 40 - ((n - value(low)) / (value(high) - value(low))) * 36);
+  const words = high === low ? `${coins(low)} AGLS all the time` : `Between ${coins(low)} and ${coins(high)} AGLS`;
   return (
     <svg className="floor-line" viewBox="0 0 146 44" role="img" aria-label={words} data-tip={words}>
       <line x1={0} x2={146} y1={43.5} y2={43.5} />
-      <path d={stairs(parts, (at) => at * 140, y)} />
-      {parts.at(-1)!.floor !== undefined && <rect x={137} y={y(parts.at(-1)!.floor!) - 3.5} width={7} height={7} />}
+      <path d={lineOf(parts, (time) => ((time - from) / (now - from)) * 140, y)} />
+      {last.to === now && <rect x={137} y={y(value(last.low)) - 3.5} width={7} height={7} />}
     </svg>
   );
 }
@@ -57,14 +51,14 @@ export function SalesChart({ state, collection, floor, now }: { state: State; co
   const [near, setNear] = useState<string>();
   const { dots, lines, high, path } = useMemo(() => {
     const sales = collection.sales.filter((s) => s.time >= from);
-    const parts = levels(floorSteps(state, collection, now), floor, from, now);
-    const lines = steps(Math.max(...sales.map((s) => value(s.price)), ...parts.map((p) => p.floor ?? 0), 0.01));
+    const parts = floorOver(collection.asks, from, now);
+    const lines = steps(Math.max(...sales.map((s) => value(s.price)), ...parts.map((p) => value(p.high)), 0.01));
     const high = lines.at(-1)!;
     return {
-      lines, high, path: stairs(parts, (at) => at * PLOT.wide, (n) => (1 - n / high) * PLOT.high),
+      lines, high, path: lineOf(parts, (time) => ((time - from) / (now - from)) * PLOT.wide, (n) => (1 - n / high) * PLOT.high),
       dots: sales.map((sale) => ({ sale, x: (sale.time - from) / (now - from), y: 1 - value(sale.price) / high })),
     };
-  }, [state, state.happenings.length, collection, floor, from, now]);
+  }, [state, state.happenings.length, collection, from, now]);
 
   if (dots.length < 3) return null;
   const at = (y: number) => `${y * 100}%`;
@@ -81,7 +75,7 @@ export function SalesChart({ state, collection, floor, now }: { state: State; co
           const card = quickCard(state, piece);
           return (
             <Link
-              key={sale.key} to={piecePath(state, sale)} className="dot" style={{ left: at(x), top: at(y) }} aria-label={`${card.name}, ${coins(sale.price)} AGLS, ${ago(sale.time, now)}`}
+              key={sale.key} to={itemPath(state, sale)} className="dot" style={{ left: at(x), top: at(y) }} aria-label={`${card.name}, ${coins(sale.price)} AGLS, ${ago(sale.time, now)}`}
               onPointerEnter={() => setNear(sale.key)} onPointerLeave={() => setNear(undefined)} onFocus={() => setNear(sale.key)} onBlur={() => setNear(undefined)}
             >
               <Art card={card} />
@@ -130,7 +124,7 @@ export function Piles({ state, now }: { state: State; now: number }) {
 function Sold({ state, sale, now }: { state: State; sale: Sale; now: number }) {
   const card = useCard(state, state.piece(sale.collection, sale.id)!);
   const words = `${card.name}, ${coins(sale.price)} AGLS, ${ago(sale.time, now)}`;
-  return <Link to={piecePath(state, sale)} aria-label={words} data-tip={words} style={wallOf(card.wall)}><Art card={card} /></Link>;
+  return <Link to={itemPath(state, sale)} aria-label={words} data-tip={words} style={wallOf(card.wall)}><Art card={card} /></Link>;
 }
 
 const [WIDE, HIGH] = [600, 150];
