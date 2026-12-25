@@ -20,6 +20,9 @@ const Context = createContext<{ place: Place; go: (to: string, options?: { repla
 
 export const usePlace = () => use(Context);
 
+/** The whole address of a page, to give to somebody else. */
+export const urlOf = (to: string) => window.location.origin + BASE + to;
+
 export function Router({ children }: { children: ReactNode }) {
   const [place, setPlace] = useState(here);
 

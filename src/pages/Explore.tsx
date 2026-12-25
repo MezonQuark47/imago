@@ -3,7 +3,8 @@ import { formatEther } from "viem";
 import { quickCard, useArrivals } from "../market/cards.ts";
 import { COLORS, wallNamed } from "../market/colors.ts";
 import { slugOf } from "../market/paths.ts";
-import { allPieces, priceOf, type Sort, sortPieces } from "../market/queries.ts";
+import { priceOf, shownCollections, shownPieces, type Sort, sortPieces } from "../market/queries.ts";
+import { useSaved } from "../market/saved.ts";
 import { liveListing, phaseOf, type Piece, type State } from "../market/state.ts";
 import { useMarket } from "../market/store.ts";
 import { Button, Empty, Roll, useNow, wallOf } from "../ui/bits.tsx";
@@ -21,10 +22,11 @@ export const SORTS: readonly (readonly [Sort, string])[] = [
   ["recent", "Newest first"], ["cheap", "Lowest price"], ["dear", "Highest price"], ["ending", "Ending soonest"], ["sold", "Last sold"],
 ];
 
-const SHOWS = [["sale", "For sale"], ["auctions", "Auctions"], ["all", "Everything"]] as const;
+const SHOWS = [["sale", "For sale"], ["auctions", "Auctions"], ["all", "Everything"], ["saved", "Saved"]] as const;
 type Show = (typeof SHOWS)[number][0];
 
-const fits = (state: State, show: Show, now: number) => (piece: Piece) => {
+const fits = (state: State, show: Show, saved: string[], now: number) => (piece: Piece) => {
+  if (show === "saved") return saved.includes(piece.key);
   const auction = piece.auction !== undefined && phaseOf(piece.auction, now) !== "over";
   return show === "all" || auction || (show === "sale" && liveListing(state, piece, now) !== undefined);
 };
@@ -63,6 +65,7 @@ export function Explore() {
   const arrivals = useArrivals();
   const now = useNow();
   const [query, change] = useQuery();
+  const saved = useSaved();
   const show = (query.get("show") ?? "sale") as Show;
   const sort = (query.get("sort") ?? (show === "auctions" ? "ending" : "recent")) as Sort;
   const [sets, colors] = [query.getAll("set"), query.getAll("color").filter((c) => c in COLORS)];
@@ -78,7 +81,7 @@ export function Explore() {
     const bySet = (p: Piece) => sets.length === 0 || sets.includes(slugs.get(p.collection)!);
     const byColor = (p: Piece) => colors.length === 0 || colors.includes(quickCard(state, p).color ?? "");
     const byPrice = inRange(state, now, from, to);
-    const shown = allPieces(state).filter(fits(state, show, now));
+    const shown = shownPieces(state).filter(fits(state, show, saved, now));
     const band = shown.filter((p) => bySet(p) && byPrice(p));
     return {
       band,
@@ -87,10 +90,10 @@ export function Explore() {
       all: pricesOf(state, shown, now),
       prices: pricesOf(state, shown.filter((p) => bySet(p) && byColor(p)), now),
     };
-  }, [state, version, arrivals, show, sort, sets.join(), colors.join(), from, to, now]);
+  }, [state, version, arrivals, show, saved, sort, sets.join(), colors.join(), from, to, now]);
 
   if (waiting) return <Waiting />;
-  const collections = [...state.collections.values()].filter((c) => c.pieces.size > 0).map((c) => ({ key: slugOf(c), name: c.name || "Unnamed", count: counts.get(slugOf(c)) ?? 0, size: c.pieces.size })).sort((a, b) => b.size - a.size);
+  const collections = shownCollections(state).map((c) => ({ key: slugOf(c), name: c.name || "Unnamed", count: counts.get(slugOf(c)) ?? 0, size: c.pieces.size })).sort((a, b) => b.size - a.size);
   const chips = [
     ...colors.map((color) => ({ name: color, onRemove: () => change({ color: toggled(colors, color) }) })),
     ...(from || to ? [{ name: rangeName(from, to), onRemove: () => change({ from: undefined, to: undefined }) }] : []),
@@ -98,14 +101,14 @@ export function Explore() {
   ];
   const clear = () => change({ set: undefined, color: undefined, from: undefined, to: undefined });
   const words = listed(colors.map((c, i) => (i ? c.toLowerCase() : c)));
-  const title = words ? `${words} things` : show === "auctions" ? "Auctions" : show === "all" ? "Everything" : "For sale";
+  const title = words ? `${words} things` : SHOWS.find(([key]) => key === show)?.[1] ?? "For sale";
 
   return (
     <>
       <header className="explore-top wall" style={wallOf(wallNamed(colors.length === 1 ? colors[0] : undefined))}>
         <div className="explore-line">
           <h1>{title}</h1>
-          <Choice label="What to show" options={SHOWS} value={show} onChange={(next) => change({ show: next === "sale" ? undefined : next, sort: undefined })} />
+          <Choice label="What to show" options={SHOWS.filter(([key]) => key !== "saved" || saved.length > 0 || show === "saved")} value={show} onChange={(next) => change({ show: next === "sale" ? undefined : next, sort: undefined })} />
         </div>
         {band.length > 0 && <Spectrum state={state} pieces={band} chosen={colors} now={now} onPick={(color) => change({ color: toggled(colors, color) })} />}
       </header>
@@ -116,6 +119,7 @@ export function Explore() {
             <FilterGroup title="Collection"><Pick options={collections} chosen={sets} onChange={(next) => change({ set: next })} /></FilterGroup>
           </aside>
           <div>
+            <h2 className="unseen">Pieces</h2>
             <div className="tools">
               <p><Roll text={String(pieces.length)} /> {pieces.length === 1 ? "piece" : "pieces"}</p>
               <Chips chips={chips} onClear={clear} />
@@ -125,6 +129,8 @@ export function Explore() {
               <Grid pieces={pieces} dense>{(piece, i) => <PieceCard state={state} piece={piece} now={now} spot="explore" eager={i < 8} />}</Grid>
             ) : chips.length > 0 ? (
               <Empty title="Nothing fits all of that"><Button onClick={clear}>Clear all filters</Button></Empty>
+            ) : show === "saved" ? (
+              <Empty title="Nothing saved yet"><p>Press the star on a piece, and it waits for you here.</p><Link to="/explore" className="button main">See what is for sale</Link></Empty>
             ) : (
               <Empty title={show === "auctions" ? "No auction is running" : "Nothing here yet"}><p>{show === "auctions" ? "Own something? Start one from its page." : "Be the first to hang something up."}</p><Link to="/create" className="button main">Create something</Link></Empty>
             )}

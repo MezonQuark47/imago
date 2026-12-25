@@ -9,6 +9,7 @@ import { Art, Countdown, Icon, Price, wallOf } from "./bits.tsx";
 import { Flying, takeOff } from "./flight.tsx";
 import { panel } from "./panels.ts";
 import { Link, usePlace } from "./router.tsx";
+import { Save } from "./Tools.tsx";
 import { span } from "./words.ts";
 
 interface Props {
@@ -54,7 +55,7 @@ export function PieceCard({ state, piece, now, spot, eager, hideSet, picked, onP
           </Flying>
         </Link>
         {auction && <span className="chip">{auction.endsAt ? <Countdown endsAt={auction.endsAt} /> : `${span(auction.duration)} from the first bid`}</span>}
-        {onPick && <span className="tick">{picked && <Icon name="check" />}</span>}
+        {onPick ? <span className="tick">{picked && <Icon name="check" />}</span> : <Save pieceKey={piece.key} className="card-save" />}
         {!onPick && piece.owner !== me && (listing || auction) && (
           <div className="card-acts">
             {listing ? (
