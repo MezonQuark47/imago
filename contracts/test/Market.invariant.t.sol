@@ -2,19 +2,20 @@
 pragma solidity 0.8.33;
 
 import {Market} from '../src/Market.sol';
-import {Picky, Plain, WithRoyalty} from './Mocks.sol';
+import {Picky, Stuck} from './Mocks.sol';
 import {Test} from 'forge-std/Test.sol';
 
 /// @dev Five people, one of them a contract that takes money only some of the time, do whatever comes to mind.
+/// Now and then the collection they trade stops all transfers.
 contract Crowd is Test {
   Market public immutable market;
-  WithRoyalty public immutable token;
+  Stuck public immutable token;
   Picky public immutable picky;
   address[] public people;
   uint256 public offers;
   uint256 public trades;
 
-  constructor(Market market_, WithRoyalty token_) {
+  constructor(Market market_, Stuck token_) {
     market = market_;
     token = token_;
     picky = new Picky();
@@ -95,7 +96,7 @@ contract Crowd is Test {
   }
 
   function settle(uint256 id) external {
-    market.settleAuction(address(token), bound(id, 1, 10));
+    market.settleAuction(address(token), _over(id, 0));
     ++trades;
   }
 
@@ -107,7 +108,11 @@ contract Crowd is Test {
   }
 
   function returnBid(uint256 id) external {
-    market.rescueBid(address(token), bound(id, 1, 10));
+    market.rescueBid(address(token), _over(id, market.RESCUE_DELAY()));
+  }
+
+  function freeze(uint256 chance) external {
+    token.freeze(chance % 4 == 0);
   }
 
   function collect(uint256 who) external {
@@ -120,6 +125,15 @@ contract Crowd is Test {
 
   function wait_(uint256 time) external {
     vm.warp(block.timestamp + bound(time, 1 minutes, 2 days));
+  }
+
+  /// Waits until an auction with a bid has been over for some time.
+  function _over(uint256 id, uint256 time) private returns (uint256) {
+    id = bound(id, 1, 10);
+    (,, address bidder,, uint48 endsAt,,) = market.auctions(address(token), id);
+    vm.assume(bidder != address(0));
+    if (block.timestamp < endsAt + time) vm.warp(endsAt + time);
+    return id;
   }
 
   /// While a token is in an auction the market holds it, and the market never trades on its own.
@@ -135,14 +149,14 @@ contract Crowd is Test {
 
 contract MarketInvariantTest is Test {
   Market market;
-  WithRoyalty token;
+  Stuck token;
   Crowd crowd;
   address treasury = makeAddr('treasury');
 
   function setUp() public {
     vm.warp(1_800_000_000);
     market = new Market(address(this), treasury);
-    token = new WithRoyalty();
+    token = new Stuck();
     crowd = new Crowd(market, token);
     targetContract(address(crowd));
   }

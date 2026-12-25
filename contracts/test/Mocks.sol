@@ -30,7 +30,7 @@ contract WithRoyalty is Plain, ERC2981 {
 }
 
 /// @dev Transfers can be switched off, as in a collection that is paused or was built to trap a bid.
-contract Stuck is Plain {
+contract Stuck is WithRoyalty {
   bool public frozen;
 
   function freeze(bool frozen_) external {
