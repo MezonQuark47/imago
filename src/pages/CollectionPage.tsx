@@ -5,8 +5,8 @@ import { useWallet } from "../chain/wallet.ts";
 import { faceOf, houseOf, quickCard, useArrivals, useCard } from "../market/cards.ts";
 import { put } from "../market/cart.ts";
 import { dyeOf } from "../market/colors.ts";
-import { findCollection } from "../market/paths.ts";
-import { DAY, offersFor, type Sort, sortPieces, type Summary, summarize } from "../market/queries.ts";
+import { findCollection, pathOf } from "../market/paths.ts";
+import { DAY, floorAt, floorSteps, growth, offersFor, type Sort, sortPieces, type Summary, summarize } from "../market/queries.ts";
 import { type Collection, liveListing, type Piece, type State } from "../market/state.ts";
 import { useMarket } from "../market/store.ts";
 import { Alive } from "../ui/Alive.tsx";
@@ -19,15 +19,17 @@ import { Grid } from "../ui/Grid.tsx";
 import { History } from "../ui/History.tsx";
 import { Menu } from "../ui/Menu.tsx";
 import { OfferForm, OfferList } from "../ui/Offers.tsx";
+import { Owners } from "../ui/Owners.tsx";
 import { panel } from "../ui/panels.ts";
 import { PieceCard } from "../ui/PieceCard.tsx";
 import { useQuery } from "../ui/router.tsx";
 import { Swarm } from "../ui/Swarm.tsx";
-import { coins, many, percent, short } from "../ui/words.ts";
+import { CopyLink, Grew, Namesake, Ours } from "../ui/Tools.tsx";
+import { coins, many, short } from "../ui/words.ts";
 import { count, inRange, NotThere, pricesOf, rangeName, SORTS } from "./Explore.tsx";
 import { Waiting } from "./Waiting.tsx";
 
-type Tab = "pieces" | "offers" | "activity";
+type Tab = "pieces" | "offers" | "owners" | "activity";
 const OURS = new Set(["tab", "sort", "sale", "from", "to", "swarm", "order"]);
 const BOX = { top: 84, bottom: 46, side: 44 };
 
@@ -54,8 +56,11 @@ function Inside({ state, collection }: { state: State; collection: Collection })
     <>
       <Head state={state} collection={collection} name={name} facts={facts} now={now} />
       <div className="page under-wall">
-        <Tabs label="What to show" options={[["pieces", "Pieces", collection.pieces.size], ["offers", "Offers", offers.length], ["activity", "Activity"]] as const} value={tab} onChange={(next) => change({ tab: next === "pieces" ? undefined : next })} />
-        {tab === "pieces" ? <Pieces state={state} collection={collection} /> : tab === "offers" ? <Offers state={state} collection={collection} facts={facts} /> : <Activity state={state} collection={collection} floor={facts.floor} now={now} />}
+        <Tabs label="What to show" options={[["pieces", "Pieces", collection.pieces.size], ["offers", "Offers", offers.length], ["owners", "Owners", facts.owners], ["activity", "Activity"]] as const} value={tab} onChange={(next) => change({ tab: next === "pieces" ? undefined : next })} />
+        {tab === "pieces" ? <Pieces state={state} collection={collection} />
+          : tab === "offers" ? <Offers state={state} collection={collection} facts={facts} />
+          : tab === "owners" ? <Owners state={state} collection={collection} />
+          : <Activity state={state} collection={collection} floor={facts.floor} now={now} />}
       </div>
     </>
   );
@@ -63,20 +68,22 @@ function Inside({ state, collection }: { state: State; collection: Collection })
 
 function Head({ state, collection, name, facts, now }: { state: State; collection: Collection; name: string; facts: Summary; now: number }) {
   const face = faceOf(collection);
-  const change = trend(collection, now);
+  const change = useMemo(() => trend(state, collection, facts.floor, now), [state, state.happenings.length, collection, facts.floor, now]);
   return (
     <header className="set-head wall" style={face ? wallOf(quickCard(state, face).wall) : undefined}>
       <div className="set-words">
-        <h1>{name}</h1>
+        <h1>{name}{houseOf(collection) && <Ours />}</h1>
+        <Namesake state={state} collection={collection} />
         {collection.about && <p>{collection.about}</p>}
-        <p className="by">
-          {collection.artist && <>By <Who address={collection.artist} /></>}
+        <div className="by">
+          {collection.artist && <span>By <Who address={collection.artist} /></span>}
           <a href={explorer("address", collection.address)} target="_blank" rel="noreferrer">Contract <Icon name="out" /></a>
-        </p>
+          <CopyLink to={pathOf(collection)} />
+        </div>
         <dl className="stats">
-          <div><dt>Floor</dt><dd>{facts.floor === undefined ? "None" : <Price value={facts.floor} />}</dd></div>
+          <div><dt>Floor</dt><dd>{facts.floor === undefined ? "None" : <Price value={facts.floor} />} {change.floor !== undefined && change.floor !== 0 && <small data-tip="Against 7 days ago"><Grew by={change.floor} /></small>}</dd></div>
           <div><dt>Best offer</dt><dd>{facts.bestOffer ? <Price value={facts.bestOffer.amount} /> : "None"}</dd></div>
-          <div><dt>Traded in 7 days</dt><dd><Price value={change.week} /> {change.grew !== undefined && <small className={change.grew < 0 ? "down" : "up"}>{change.grew < 0 ? "−" : "+"}{percent(Math.abs(change.grew))}</small>}</dd></div>
+          <div><dt>Traded in 7 days</dt><dd><Price value={change.week} /> {change.traded !== undefined && <small data-tip="Against the 7 days before"><Grew by={change.traded} /></small>}</dd></div>
           <div><dt>For sale</dt><dd>{facts.listed} of {collection.pieces.size}</dd></div>
           <div><dt>Owners</dt><dd>{facts.owners}</dd></div>
         </dl>
@@ -87,10 +94,10 @@ function Head({ state, collection, name, facts, now }: { state: State; collectio
 }
 
 /** This week against the one before. */
-function trend(collection: Collection, now: number) {
+function trend(state: State, collection: Collection, floor: bigint | undefined, now: number) {
   const between = (a: number, b: number) => collection.sales.filter((s) => s.time > now - a * DAY && s.time <= now - b * DAY).reduce((sum, s) => sum + s.price, 0n);
   const [week, before] = [between(7, 0), between(14, 7)];
-  return { week, grew: before > 0n ? Number(((week - before) * 1000n) / before) / 1000 : undefined };
+  return { week, traded: growth(before, week), floor: growth(floorAt(floorSteps(state, collection, now), now - 7 * DAY), floor) };
 }
 
 function Face({ state, piece }: { state: State; piece: Piece }) {
@@ -154,6 +161,7 @@ function Pieces({ state, collection }: { state: State; collection: Collection })
         })}
       </aside>
       <div>
+        <h2 className="unseen">Pieces</h2>
         <div className="tools">
           <p><Roll text={String(pieces.length)} /> {pieces.length === 1 ? "piece" : "pieces"}</p>
           <Chips chips={chips} onClear={clear} />
@@ -199,7 +207,9 @@ function Offers({ state, collection, facts }: { state: State; collection: Collec
   const [offering, setOffering] = useState(false);
   const offers = offersFor(state, collection.address, undefined, now);
   const earlier = offers.find((o) => o.maker === me);
-  const mine = [...collection.pieces.values()].filter((p) => p.owner === me && !p.auction);
+  const pieces = [...collection.pieces.values()];
+  const mine = pieces.filter((p) => p.owner === me && !p.auction);
+  const [cheapest] = sortPieces(state, pieces.filter((p) => p.owner !== me && liveListing(state, p, now)), "cheap", now);
   const open = () => (me ? setOffering(true) : panel.set("wallet"));
   return (
     <div className="two">
@@ -209,7 +219,7 @@ function Offers({ state, collection, facts }: { state: State; collection: Collec
         {offers.length > 0 && mine.length > 0 && <p className="note">You own {many(mine.length, "piece")} of this collection. Open one of them to accept an offer with it.</p>}
       </section>
       <section className="boxed">
-        {offering ? <OfferForm collection={collection} best={facts.bestOffer?.amount} floor={facts.floor} earlier={earlier} onDone={() => setOffering(false)} /> : (
+        {offering ? <OfferForm collection={collection} best={facts.bestOffer?.amount} floor={facts.floor} price={cheapest && liveListing(state, cheapest, now)?.price} earlier={earlier} onDone={() => setOffering(false)} /> : (
           <>
             <p>Name a price for any piece of {collection.name || "this collection"}. Whoever wants to sell at that price can take it.</p>
             <Button look="main" onClick={open}>{earlier ? "Change your offer" : "Offer for any piece"}</Button>
