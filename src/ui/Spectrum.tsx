@@ -1,11 +1,12 @@
 import { memo, useMemo, useState } from "react";
 import { quickCard, useCard } from "../market/cards.ts";
 import { COLORS } from "../market/colors.ts";
-import { piecePath } from "../market/paths.ts";
-import { liveListing, type Piece, type State } from "../market/state.ts";
-import { Art, Price, Roll, wallOf } from "./bits.tsx";
+import { itemPath } from "../market/paths.ts";
+import type { Item, State } from "../market/state.ts";
+import { Art, Roll, wallOf } from "./bits.tsx";
 import { Flying, takeOff } from "./flight.tsx";
 import { Link } from "./router.tsx";
+import { Standing } from "./Standing.tsx";
 
 /** More strips than this would be thinner than a wing is wide. */
 const MOST = 90;
@@ -16,7 +17,7 @@ const SLIT = 14;
 
 interface Props {
   state: State;
-  pieces: Piece[];
+  pieces: Item[];
   chosen: string[];
   now: number;
   onPick: (color: string) => void;
@@ -58,16 +59,15 @@ export function Spectrum({ state, pieces, chosen, now, onPick }: Props) {
   );
 }
 
-const Strip = memo(({ state, piece, now, grow, near, onNear }: { state: State; piece: Piece; now: number; grow: number; near: boolean; onNear: (key: string | undefined) => void }) => {
+const Strip = memo(({ state, piece, now, grow, near, onNear }: { state: State; piece: Item; now: number; grow: number; near: boolean; onNear: (key: string | undefined) => void }) => {
   const card = useCard(state, piece);
-  const listing = liveListing(state, piece, now);
   return (
     <Link
-      to={piecePath(state, piece)} className={near ? "strip near" : "strip"} style={{ ...wallOf(card.wall), flexGrow: grow }} aria-label={card.name}
+      to={itemPath(state, piece)} className={near ? "strip near" : "strip"} style={{ ...wallOf(card.wall), flexGrow: grow }} aria-label={card.name}
       onPointerEnter={() => onNear(piece.key)} onFocus={() => onNear(piece.key)} onBlur={() => onNear(undefined)} onClick={() => takeOff(`strip|${piece.key}`)}
     >
       <Flying spot="strip" pieceKey={piece.key}><div className="strip-picture"><Art card={card} size="medium" eager /></div></Flying>
-      <span className="strip-text"><b>{card.name}</b>{listing ? <Price value={listing.price} /> : piece.auction ? "In an auction" : "Not for sale"}</span>
+      <span className="strip-text"><b>{card.name}</b><Standing state={state} item={piece} now={now} /></span>
     </Link>
   );
 });

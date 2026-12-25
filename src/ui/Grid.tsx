@@ -1,10 +1,10 @@
 import { type ReactNode, useEffect, useRef, useState, ViewTransition } from "react";
-import type { Piece } from "../market/state.ts";
+import type { Item } from "../market/state.ts";
 
 const STEP = 40;
 
 /** Cards that slide to their new places when the filter or the order changes, a page of them at a time. */
-export function Grid({ pieces, dense, children }: { pieces: Piece[]; dense?: boolean; children: (piece: Piece, i: number) => ReactNode }) {
+export function Grid<T extends Item>({ pieces, dense, children }: { pieces: T[]; dense?: boolean; children: (piece: T, i: number) => ReactNode }) {
   const [shown, setShown] = useState(STEP);
   const end = useRef<HTMLDivElement>(null);
   const more = pieces.length > shown;

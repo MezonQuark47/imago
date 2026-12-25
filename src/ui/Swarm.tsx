@@ -6,13 +6,13 @@ import { COLUMNS } from "../butterfly/sheet.ts";
 import type { Perch, Swarm as Flock } from "../butterfly/swarm.ts";
 import { quickCard } from "../market/cards.ts";
 import { HOUSE } from "../market/house.ts";
-import { piecePath } from "../market/paths.ts";
+import { itemPath } from "../market/paths.ts";
 import { priceOf } from "../market/queries.ts";
-import { liveListing, type Piece, type State } from "../market/state.ts";
+import type { Item, State } from "../market/state.ts";
 import { arrange, type Order, type Plan, type Room } from "./arrange.ts";
-import { Price } from "./bits.tsx";
 import { Flying, takeOff } from "./flight.tsx";
 import { Link } from "./router.tsx";
+import { Standing } from "./Standing.tsx";
 
 const COUNT = HOUSE.find((h) => h.folder === "kaleidoscope")!.pieces.length;
 const ROWS = Math.ceil(COUNT / COLUMNS) * 2;
@@ -30,7 +30,7 @@ export function cut(no: number) {
 interface Props {
   state: State;
   /** Whoever is not among them flies away. */
-  pieces: Piece[];
+  pieces: Item[];
   order: Order;
   now: number;
   /** What is kept free around them for words. */
@@ -148,14 +148,13 @@ export function Swarm({ state, pieces, order, now, room, here = true, guest, lab
   );
 }
 
-function Seat({ state, piece, now, perch, spot, taken, onLeave }: { state: State; piece: Piece; now: number; perch: Perch; spot: string; taken: boolean; onLeave: (key: string) => void }) {
+function Seat({ state, piece, now, perch, spot, taken, onLeave }: { state: State; piece: Item; now: number; perch: Perch; spot: string; taken: boolean; onLeave: (key: string) => void }) {
   const card = quickCard(state, piece);
-  const listing = liveListing(state, piece, now);
   return (
     <li className={taken ? "taken" : ""} style={{ width: perch.size, transform: `translate(${perch.x}px, ${perch.y}px)` }}>
       <Flying spot={spot} pieceKey={piece.key}><div className="cut" style={{ ...cut(Number(piece.id)), transform: `rotate(${-perch.heading}rad)` }} /></Flying>
-      <Link to={piecePath(state, piece)} aria-label={card.name} onClick={() => onLeave(piece.key)}>
-        <span className="name-tag"><b>{card.name}</b>{listing ? <Price value={listing.price} /> : piece.auction ? <i>In an auction</i> : <i>Not for sale</i>}</span>
+      <Link to={itemPath(state, piece)} aria-label={card.name} onClick={() => onLeave(piece.key)}>
+        <span className="name-tag"><b>{card.name}</b><Standing state={state} item={piece} now={now} /></span>
       </Link>
     </li>
   );

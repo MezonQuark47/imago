@@ -1,10 +1,10 @@
 import { type KeyboardEvent, useEffect, useMemo, useRef, useState } from "react";
 import { type Address, isAddress } from "viem";
 import { faceOf, houseOf, quickCard, useCard } from "../market/cards.ts";
-import { pathOf, piecePath } from "../market/paths.ts";
-import { shownCollections, shownPieces } from "../market/queries.ts";
+import { itemPath, pathOf } from "../market/paths.ts";
+import { askOf, shownCollections, shownItems, sizeOf } from "../market/queries.ts";
 import { best, score } from "../market/search.ts";
-import { type Collection, liveListing, type Piece, type State } from "../market/state.ts";
+import { type Collection, isEdition, type Item, type State } from "../market/state.ts";
 import { useMarket } from "../market/store.ts";
 import { Art, Mark, Price, useNow } from "./bits.tsx";
 import { panel } from "./panels.ts";
@@ -13,7 +13,7 @@ import { Sheet } from "./Sheet.tsx";
 import { Ours } from "./Tools.tsx";
 import { many, short } from "./words.ts";
 
-type Hit = { to: string; key: string } & ({ piece: Piece } | { collection: Collection } | { address: string });
+type Hit = { to: string; key: string } & ({ piece: Item } | { collection: Collection } | { address: string });
 
 function find(state: State, words: string): Hit[] {
   if (isAddress(words, { strict: false })) {
@@ -23,13 +23,13 @@ function find(state: State, words: string): Hit[] {
   }
   const wanted = words.toLowerCase().split(/\s+/).filter(Boolean);
   const collections = best(shownCollections(state), (c) => score(wanted, c.name), 4);
-  const pieces = best(shownPieces(state), (piece) => {
+  const pieces = best(shownItems(state), (piece) => {
     const card = quickCard(state, piece);
     return score(wanted, card.name, [card.color, ...card.traits.map((t) => t.value), state.collections.get(piece.collection)?.name]);
   }, 24);
   return [
     ...collections.map((collection) => ({ to: pathOf(collection), key: collection.address, collection })),
-    ...pieces.map((piece) => ({ to: piecePath(state, piece), key: piece.key, piece })),
+    ...pieces.map((piece) => ({ to: itemPath(state, piece), key: piece.key, piece })),
   ];
 }
 
@@ -89,15 +89,15 @@ function Search() {
   );
 }
 
-function PieceHit({ state, piece }: { state: State; piece: Piece }) {
+function PieceHit({ state, piece }: { state: State; piece: Item }) {
   const now = useNow();
   const card = useCard(state, piece);
-  const listing = liveListing(state, piece, now);
+  const price = askOf(state, piece, now);
   return (
     <>
       <Art card={card} />
-      <span><b>{card.name}</b><small>{state.collections.get(piece.collection)?.name}</small></span>
-      {listing && <Price value={listing.price} />}
+      <span><b>{card.name}</b><small>{state.collections.get(piece.collection)?.name}{isEdition(piece) && ", several copies"}</small></span>
+      {price !== undefined && <Price value={price} />}
     </>
   );
 }
@@ -106,7 +106,7 @@ function CollectionHit({ state, collection }: { state: State; collection: Collec
   return (
     <>
       <Face state={state} collection={collection} />
-      <span><b>{collection.name || short(collection.address)}{houseOf(collection) && <Ours />}</b><small>Collection of {many(collection.pieces.size, "piece")}</small></span>
+      <span><b>{collection.name || short(collection.address)}{houseOf(collection) && <Ours />}</b><small>Collection of {many(sizeOf(collection), "piece")}</small></span>
     </>
   );
 }
@@ -116,4 +116,4 @@ export function Face({ state, collection }: { state: State; collection: Collecti
   return face ? <FaceArt state={state} piece={face} /> : <Mark address={collection.address} size={56} />;
 }
 
-const FaceArt = ({ state, piece }: { state: State; piece: Piece }) => <Art card={useCard(state, piece)} />;
+const FaceArt = ({ state, piece }: { state: State; piece: Item }) => <Art card={useCard(state, piece)} />;

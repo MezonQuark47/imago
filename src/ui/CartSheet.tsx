@@ -1,10 +1,10 @@
 import { useWallet } from "../chain/wallet.ts";
 import { FAUCET } from "../chain/config.ts";
-import { buy } from "../market/actions.ts";
-import { quickCard, useCard } from "../market/cards.ts";
+import { buy, priceToSend } from "../market/actions.ts";
+import { namePiece, useCard } from "../market/cards.ts";
 import { drop, sortCart, useCart } from "../market/cart.ts";
-import { piecePath } from "../market/paths.ts";
-import type { Piece, State } from "../market/state.ts";
+import { itemPath } from "../market/paths.ts";
+import { type Piece, priceAt, type State } from "../market/state.ts";
 import { useMarket } from "../market/store.ts";
 import { Art, Button, Icon, Price, Roll, useBusy, useNow } from "./bits.tsx";
 import { panel } from "./panels.ts";
@@ -21,15 +21,11 @@ function Contents() {
   const now = useNow();
   const [busy, run] = useBusy();
   const { good, gone } = sortCart(state, keys, now, address);
-  const total = good.reduce((sum, p) => sum + p.listing!.price, 0n);
-  const poor = balance !== undefined && balance < total;
+  const total = good.reduce((sum, p) => sum + priceAt(p.listing!, now), 0n);
+  const poor = balance !== undefined && balance < good.reduce((sum, p) => sum + priceToSend(p.listing!), 0n);
 
   const pay = async () => {
-    const things = good.map((piece) => {
-      const card = quickCard(state, piece);
-      return { piece, name: card.name, image: card.small };
-    });
-    if (!(await buy(things))) return;
+    if (!(await buy(good.map((piece) => namePiece(state, piece))))) return;
     drop(good.map((p) => p.key));
     panel.set(undefined);
   };
@@ -45,7 +41,7 @@ function Contents() {
   return (
     <>
       <ul className="cart-list">
-        {good.map((piece) => <Row key={piece.key} state={state} piece={piece} />)}
+        {good.map((piece) => <Row key={piece.key} state={state} piece={piece} now={now} />)}
         {gone.length > 0 && (
           <li className="cart-gone">
             <span>{many(gone.length, "piece is", "pieces are")} no longer for sale</span>
@@ -64,15 +60,15 @@ function Contents() {
   );
 }
 
-function Row({ state, piece }: { state: State; piece: Piece }) {
+function Row({ state, piece, now }: { state: State; piece: Piece; now: number }) {
   const card = useCard(state, piece);
   return (
     <li>
-      <Link to={piecePath(state, piece)} className="thing">
+      <Link to={itemPath(state, piece)} className="thing">
         <Art card={card} />
         <span><b>{card.name}</b><small>{state.collections.get(piece.collection)?.name}</small></span>
       </Link>
-      <Price value={piece.listing!.price} />
+      <Price value={priceAt(piece.listing!, now)} />
       <button type="button" className="icon-button" aria-label={`Take ${card.name} out`} onClick={() => drop([piece.key])}><Icon name="close" /></button>
     </li>
   );
