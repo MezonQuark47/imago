@@ -15,7 +15,10 @@ Site: https://mezonquark47.github.io/imago/
 - **Sell** at a fixed price or in an auction. A listed piece stays in your wallet. You see what is left after all shares before you sign.
 - **Bid.** Somebody who is outbid gets the money back at once. A bid in the last ten minutes adds ten more.
 - **Create.** The picture itself is written to the chain, up to 48 KB of it, and the token reads it from there.
-- **Look around** by color, trait, price and collection. Every filter is in the address, so a view can be shared.
+- **Look around** by color, trait, price and collection. Every filter is in the address, so a view can be shared. A star keeps a piece for later.
+- **Compare collections** by floor, change, offers, sales and owners, over a day, a week, a month or all time.
+- **Hear what happened** while you were away: a sale, a higher bid, an offer, an auction you won. The bell works it out from the chain, so there is nothing to sign up for.
+- **Be stopped before a mistake**: a price far under the floor or under what somebody already offers, an offer above the price, a collection that took the name of another one.
 - **Put the swarm in order.** The whole collection hangs on one wall and flies to its places by number, price, color or kind of wing.
 - **Look closer.** Scroll into a wing until single scales fill the screen.
 
@@ -23,6 +26,9 @@ Site: https://mezonquark47.github.io/imago/
 |---|---|
 | ![The swarm in the order of the rainbow](docs/swarm.jpg) | ![An eye on a peacock's wing, twelve times larger](docs/scales.jpg) |
 | ![A piece](docs/piece.jpg) | ![Everything for sale, by color](docs/explore.jpg) |
+| ![All collections with their numbers](docs/collections.jpg) | ![How it works](docs/help.jpg) |
+
+The pictures show the market on a computer of ours, with a month of made-up trading in it.
 
 ## The butterflies
 
@@ -45,7 +51,7 @@ Solidity 0.8.33 with OpenZeppelin 5.6, in `contracts/src`.
 
 The owner can change the fee, up to 5%, name another treasury and stop new trades. The owner cannot touch pieces or money, and while trading is stopped everybody can still take back what is theirs.
 
-The contracts have been tested but not audited.
+The contracts have been tested but not audited. The site explains all of this in plain words under [How it works](https://mezonquark47.github.io/imago/help).
 
 ## Run it on your computer
 
@@ -74,6 +80,8 @@ npm run build
 ```
 
 `npm run deploy` makes a key in `.keys` on first use and writes the addresses to `src/chain/live.json`. If it stops halfway, start it again and it goes on from there. There is no server. The site reads everything from the network's explorer, which answers in every country. The node does not, so a wallet is given whichever of the two it can reach.
+
+Anybody can mint here, so now and then something has to go. Its address in `src/market/hidden.ts` takes it out of every list and out of sight. Nothing on the chain changes, and whoever owns it can still get their piece and their money back.
 
 ## Folders
 
