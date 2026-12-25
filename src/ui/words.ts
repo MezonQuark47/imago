@@ -45,6 +45,21 @@ export function left(seconds: number): string {
 export const span = (seconds: number) =>
   seconds < 3600 ? many(Math.round(seconds / 60), "minute") : seconds < 129_600 ? many(Math.round(seconds / 3600), "hour") : many(Math.round(seconds / 86_400), "day");
 
+const DATE = { day: "numeric", month: "long" } as const;
+export const hourOf = (time: number) => new Date(time * 1000).toLocaleTimeString("en-GB", { hour: "2-digit", minute: "2-digit" });
+
+/** Today at 18:00, tomorrow at 09:30, 3 January at 12:00. */
+export function moment(time: number, now: number): string {
+  const days = Math.round((dayOf(time) - dayOf(now)) / 86_400);
+  return `${days === 0 ? "today" : days === 1 ? "tomorrow" : new Date(time * 1000).toLocaleDateString("en-GB", DATE)} at ${hourOf(time)}`;
+}
+
+/** "18", "18:30" or "1830" as seconds after midnight. */
+export function readHour(text: string): number | undefined {
+  const [, h, m = "0"] = /^\s*(\d{1,2})(?:[:.\s]?(\d{2}))?\s*$/.exec(text) ?? [];
+  return h === undefined || Number(h) > 23 || Number(m) > 59 ? undefined : Number(h) * 3600 + Number(m) * 60;
+}
+
 export const when = (time: number) => new Date(time * 1000).toLocaleString("en-GB", { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" });
 export const day = (time: number) => new Date(time * 1000).toLocaleDateString("en-GB", { day: "numeric", month: "short" });
 
@@ -54,7 +69,7 @@ export const dayOf = (time: number) => new Date(time * 1000).setHours(0, 0, 0, 0
 export function dayName(midnight: number, now: number): string {
   const days = Math.round((dayOf(now) - midnight) / 86_400);
   if (days < 2) return days === 1 ? "Yesterday" : "Today";
-  return new Date(midnight * 1000 + 43_200_000).toLocaleDateString("en-GB", { day: "numeric", month: "long" });
+  return new Date(midnight * 1000 + 43_200_000).toLocaleDateString("en-GB", DATE);
 }
 
 export const tooCheap = (price: bigint, { why, than }: Doubt) =>

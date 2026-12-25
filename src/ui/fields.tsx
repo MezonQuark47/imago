@@ -1,5 +1,6 @@
 import { type ReactNode, useId, useLayoutEffect, useRef, useState } from "react";
 import { seconds } from "../chain/clock.ts";
+import { Icon } from "./bits.tsx";
 import { coins, typed } from "./words.ts";
 
 interface RowProps<T> {
@@ -95,6 +96,27 @@ export function Field({ label, note, children }: { label: string; note?: ReactNo
       {children}
       {note && <small>{note}</small>}
     </label>
+  );
+}
+
+export const Switch = ({ on, onChange, children }: { on: boolean; onChange: (on: boolean) => void; children: ReactNode }) => (
+  <label className="switch"><input type="checkbox" checked={on} onChange={() => onChange(!on)} /><span /> {children}</label>
+);
+
+/** A number that is easier to press than to type. */
+export function Stepper({ label, value, most, onChange }: { label: string; value: number; most: number; onChange: (value: number) => void }) {
+  const [text, setText] = useState<string>();
+  const enter = (next: string) => {
+    if (!/^\d*$/.test(next)) return;
+    setText(next);
+    if (Number(next) > 0) onChange(Math.min(Number(next), most));
+  };
+  return (
+    <div className="stepper" role="group" aria-label={label}>
+      <button type="button" aria-label="One less" disabled={value <= 1} onClick={() => onChange(value - 1)}><Icon name="minus" /></button>
+      <input inputMode="numeric" aria-label={label} value={text ?? value} onChange={(event) => enter(event.target.value)} onBlur={() => setText(undefined)} />
+      <button type="button" aria-label="One more" disabled={value >= most} onClick={() => onChange(value + 1)}><Icon name="plus" /></button>
+    </div>
   );
 }
 
