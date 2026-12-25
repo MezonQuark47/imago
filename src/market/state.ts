@@ -104,6 +104,8 @@ export interface Happening {
   other?: Address;
   amount?: bigint;
   how?: How;
+  /** When a listing ends by itself. */
+  until?: number;
 }
 
 const NOBODY = "0x0000000000000000000000000000000000000000";
@@ -185,7 +187,7 @@ export class State {
         const piece = this.touch(a.collection!, a.tokenId!, f.time);
         piece.listing = { seller: a.seller as Address, price: BigInt(a.price!), expiry: Number(a.expiry), since: f.time };
         if (this.collections.get(piece.collection)?.kind === "outside") piece.owner = a.seller as Address;
-        happen("list", a.collection!, a.seller!, { id: a.tokenId, amount: BigInt(a.price!) });
+        happen("list", a.collection!, a.seller!, { id: a.tokenId, amount: BigInt(a.price!), until: Number(a.expiry) });
         break;
       }
       case "Unlisted": {

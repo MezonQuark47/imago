@@ -1,15 +1,6 @@
-import type { Address, Hex } from "viem";
 import { expect, it } from "vitest";
-import type { Fact } from "../src/market/events.ts";
 import { liveListing, State } from "../src/market/state.ts";
-
-const [MARKET, OTHER, ANN, BOB] = ["1", "2", "3", "4"].map((n) => `0x${n.repeat(40)}` as Address) as [Address, Address, Address, Address];
-let block = 0;
-const fact = (from: Address, name: string, args: Record<string, unknown>): Fact => {
-  block++;
-  return { block, index: 0, time: block, tx: `0x${block.toString(16).padStart(64, "0")}` as Hex, from, name, args };
-};
-const move = (tokenId: string, from: Address, to: Address) => fact(OTHER, "Transfer", { from, to, tokenId });
+import { ANN, BOB, fact, MARKET, move, OTHER } from "./facts.ts";
 
 it("follows a piece from another collection only once it came to the market", () => {
   const state = new State(MARKET);

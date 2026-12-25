@@ -6,7 +6,7 @@ import { type Client, connect, deploy, type Local, playMonth, startAnvil } from 
 import { startExplorer } from "../scripts/explorer.ts";
 import { collectionAbi, marketAbi } from "../src/chain/abi.ts";
 import type { Fact } from "../src/market/events.ts";
-import { allPieces, openAuctions, priceOf, sortPieces, summarize } from "../src/market/queries.ts";
+import { allPieces, floorAt, floorSteps, openAuctions, priceOf, rankCollections, sortPieces, summarize } from "../src/market/queries.ts";
 import { liveListing, minimumBid, State, topBid } from "../src/market/state.ts";
 
 const PORT = 8613;
@@ -106,6 +106,30 @@ describe("the market built from events", () => {
     for (const kind of ["create", "mint", "list", "sale", "offer", "auction", "bid"] as const) expect(kinds).toContain(kind);
     expect(state.happenings.filter((h) => h.kind === "transfer")).toEqual([]);
     expect(new Set(state.sales.map((s) => s.how))).toEqual(new Set(["listing", "offer", "auction"]));
+  });
+
+  it("remembers every floor there was", () => {
+    const state = build();
+    for (const part of [0.3, 0.5, 0.7, 0.9, 1]) {
+      let end = Math.floor(facts.length * part);
+      while (end < facts.length && facts[end]!.block === facts[end - 1]!.block) end++;
+      const then = new State(local.market);
+      then.add(facts.slice(0, end));
+      const time = facts[end - 1]!.time;
+      for (const collection of then.collections.values()) {
+        expect(floorAt(floorSteps(state, state.collections.get(collection.address)!, now), time)).toBe(summarize(then, collection, time).floor);
+      }
+    }
+  });
+
+  it("ranks collections by what was asked for", () => {
+    const state = build();
+    const all = [...state.collections.values()];
+    const ranks = rankCollections(state, all, 0, "traded", now);
+    expect(ranks.map((r) => r.traded)).toEqual(all.map((c) => c.volume).sort((a, b) => (a < b ? 1 : -1)));
+    expect(rankCollections(state, all, now - 2 * 86_400, "sales", now)[0]!.sales).toBeGreaterThan(0);
+    const floors = rankCollections(state, all, 0, "floor", now).map((r) => r.floor ?? -1n);
+    expect(floors).toEqual([...floors].sort((a, b) => (a < b ? 1 : -1)));
   });
 
   it("sorts and sums up a collection the way a buyer reads it", () => {

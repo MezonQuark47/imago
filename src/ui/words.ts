@@ -1,4 +1,5 @@
 import { formatEther, getAddress, parseEther } from "viem";
+import type { Doubt } from "../market/queries.ts";
 
 /** 1.85, 1,204.5, 0.0021. Never more digits than anyone would read. */
 export function coins(amount: bigint): string {
@@ -56,5 +57,7 @@ export function dayName(midnight: number, now: number): string {
   return new Date(midnight * 1000 + 43_200_000).toLocaleDateString("en-GB", { day: "numeric", month: "long" });
 }
 
+export const tooCheap = (price: bigint, { why, than }: Doubt) =>
+  why === "offer" ? `Somebody already offers ${coins(than)} AGLS for it.` : `This is ${percent(1 - Number((price * 1000n) / than) / 1000)} under the floor of ${coins(than)} AGLS.`;
 export const many = (n: number, one: string, more = `${one}s`) => `${n.toLocaleString("en-US")} ${n === 1 ? one : more}`;
 export const percent = (part: number) => `${part >= 0.1 || part === 0 ? Math.round(part * 100) : Math.round(part * 1000) / 10}%`;
