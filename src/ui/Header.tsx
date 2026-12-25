@@ -2,11 +2,12 @@ import { useEffect, useState } from "react";
 import { useWallet } from "../chain/wallet.ts";
 import { useCart } from "../market/cart.ts";
 import { Icon, Mark, Roll } from "./bits.tsx";
+import { Bell } from "./News.tsx";
 import { panel } from "./panels.ts";
 import { Link, usePlace } from "./router.tsx";
 import { coins } from "./words.ts";
 
-const PLACES = [["/explore", "Explore"], ["/activity", "Activity"], ["/create", "Create"]] as const;
+const PLACES = [["/explore", "Explore"], ["/collections", "Collections"], ["/activity", "Activity"], ["/create", "Create"]] as const;
 
 export function Logo() {
   return (
@@ -41,10 +42,11 @@ export function Header() {
   return (
     <header className={`top ${mood}`}>
       <Link to="/" className="brand" aria-label="Imago, first page"><Logo /> Imago</Link>
-      <nav>
+      <nav aria-label="Main">
         {PLACES.map(([to, name]) => <Link key={to} to={to} aria-current={place.path.startsWith(to) ? "page" : undefined}>{name}</Link>)}
       </nav>
       <button type="button" className="find" onClick={() => panel.set("search")}><Icon name="search" /> Search <kbd>/</kbd></button>
+      {address && <Bell />}
       <button type="button" className="icon-button bag" aria-label={`Cart, ${cart} inside`} data-tip="Cart" onClick={() => panel.set("cart")}><Icon name="bag" />{cart > 0 && <span key={cart}>{cart}</span>}</button>
       <button type="button" className={address ? "me in" : "me"} data-home onClick={() => panel.set("wallet")}>
         {address ? <><Mark address={address} size={26} /> {balance === undefined ? "…" : <span><Roll text={coins(balance)} /> AGLS</span>}</> : "Connect wallet"}

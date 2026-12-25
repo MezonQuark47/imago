@@ -17,12 +17,14 @@ export function Footer({ large }: { large: boolean }) {
       )}
       <div>
         <p>An imago is a butterfly on the day it is finished. This is a market for finished things, on {chain.name}. It is a test network, so nothing here costs real money.</p>
-        <nav>
+        <nav aria-label="Pages">
           <Link to="/explore">Explore</Link>
+          <Link to="/collections">Collections</Link>
           <Link to="/activity">Activity</Link>
           <Link to="/create">Create</Link>
         </nav>
-        <nav>
+        <nav aria-label="Elsewhere">
+          <Link to="/help">How it works</Link>
           <a href={FAUCET} target="_blank" rel="noreferrer">Free AGLS</a>
           <a href={explorer("address", deployment.market)} target="_blank" rel="noreferrer">Contract</a>
           <a href={SOURCE} target="_blank" rel="noreferrer">Source</a>
