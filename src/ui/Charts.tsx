@@ -2,7 +2,7 @@ import { type PointerEvent, useMemo, useState } from "react";
 import { formatEther } from "viem";
 import { quickCard, useCard } from "../market/cards.ts";
 import { piecePath } from "../market/paths.ts";
-import { DAY } from "../market/queries.ts";
+import { DAY, floorAt, type FloorStep, floorSteps } from "../market/queries.ts";
 import type { Collection, Piece, Sale, State } from "../market/state.ts";
 import { Art, Price, wallOf } from "./bits.tsx";
 import { Link } from "./router.tsx";
@@ -18,27 +18,64 @@ function steps(top: number): number[] {
   return Array.from({ length: Math.ceil(top / step) + 1 }, (_, i) => +(i * step).toPrecision(6));
 }
 
-/** Every sale of the last thirty days, as the picture that was sold, at its day and its price. */
+/** The floor between two moments. It stays level until somebody lists or buys the cheapest piece. */
+function levels(all: FloorStep[], floor: bigint | undefined, from: number, now: number): { at: number; floor?: number }[] {
+  const some = [{ time: from, floor: floorAt(all, from) }, ...all.filter((s) => s.time > from), { time: now, floor }];
+  return some.map((s) => ({ at: (s.time - from) / (now - from), floor: s.floor === undefined ? undefined : value(s.floor) }));
+}
+
+/** Goes level, then up or down, and leaves a gap where nothing was for sale. */
+const stairs = (parts: ReturnType<typeof levels>, x: (at: number) => number, y: (floor: number) => number) =>
+  parts.map(({ at, floor }, i) => {
+    if (floor === undefined) return "";
+    const end = x(parts[i + 1]?.at ?? at).toFixed(1);
+    return `${parts[i - 1]?.floor === undefined ? `M${x(at).toFixed(1)} ${y(floor).toFixed(1)}` : `V${y(floor).toFixed(1)}`}H${end}`;
+  }).join("");
+
+/** The floor of thirty days, small enough for a row of a table. */
+export function FloorLine({ steps: all, floor, from, now }: { steps: FloorStep[]; floor?: bigint; from: number; now: number }) {
+  const parts = levels(all, floor, from, now);
+  const known = parts.flatMap((p) => p.floor ?? []);
+  if (known.length === 0) return null;
+  const [low, high] = [Math.min(...known), Math.max(...known)];
+  const y = (n: number) => (high === low ? 22 : 40 - ((n - low) / (high - low)) * 36);
+  const words = high === low ? `${low} AGLS all the time` : `Between ${low} and ${high} AGLS`;
+  return (
+    <svg className="floor-line" viewBox="0 0 146 44" role="img" aria-label={words} data-tip={words}>
+      <line x1={0} x2={146} y1={43.5} y2={43.5} />
+      <path d={stairs(parts, (at) => at * 140, y)} />
+      {parts.at(-1)!.floor !== undefined && <rect x={137} y={y(parts.at(-1)!.floor!) - 3.5} width={7} height={7} />}
+    </svg>
+  );
+}
+
+const PLOT = { wide: 1000, high: 340 };
+
+/** Every sale of the last thirty days, as the picture that was sold, at its day and its price, and the floor under them. */
 export function SalesChart({ state, collection, floor, now }: { state: State; collection: Collection; floor?: bigint; now: number }) {
   const from = now - 30 * DAY;
   const [near, setNear] = useState<string>();
-  const { dots, lines, high } = useMemo(() => {
+  const { dots, lines, high, path } = useMemo(() => {
     const sales = collection.sales.filter((s) => s.time >= from);
-    const lines = steps(Math.max(...sales.map((s) => value(s.price)), floor ? value(floor) : 0, 0.01));
+    const parts = levels(floorSteps(state, collection, now), floor, from, now);
+    const lines = steps(Math.max(...sales.map((s) => value(s.price)), ...parts.map((p) => p.floor ?? 0), 0.01));
     const high = lines.at(-1)!;
-    return { lines, high, dots: sales.map((sale) => ({ sale, x: (sale.time - from) / (now - from), y: 1 - value(sale.price) / high })) };
-  }, [collection, collection.sales.length, floor, from, now]);
+    return {
+      lines, high, path: stairs(parts, (at) => at * PLOT.wide, (n) => (1 - n / high) * PLOT.high),
+      dots: sales.map((sale) => ({ sale, x: (sale.time - from) / (now - from), y: 1 - value(sale.price) / high })),
+    };
+  }, [state, state.happenings.length, collection, floor, from, now]);
 
   if (dots.length < 3) return null;
   const at = (y: number) => `${y * 100}%`;
-  const floorAt = floor === undefined ? undefined : 1 - value(floor) / high;
 
   return (
     <figure className="chart">
-      <figcaption>Sales in the last 30 days, in AGLS</figcaption>
+      <figcaption>Sales in the last 30 days and the floor under them, in AGLS</figcaption>
       <div className="plot">
         {lines.map((n) => <div key={n} className="rule" style={{ top: at(1 - n / high) }}><span>{n}</span></div>)}
-        {floorAt !== undefined && <div className="floor" style={{ top: at(floorAt) }}><span>Floor {coins(floor!)}</span></div>}
+        <svg className="floor-path" viewBox={`0 0 ${PLOT.wide} ${PLOT.high}`} preserveAspectRatio="none" aria-hidden><path d={path} /></svg>
+        {floor !== undefined && <span className="floor-now" style={{ top: at(1 - value(floor) / high) }}>Floor {coins(floor)}</span>}
         {dots.map(({ sale, x, y }) => {
           const piece = state.piece(sale.collection, sale.id)!;
           const card = quickCard(state, piece);
