@@ -34,6 +34,19 @@ contract CollectionFactory {
     collection.transferOwnership(msg.sender);
   }
 
+  function createAndPublish(
+    Collection.Details calldata details,
+    uint96 royaltyBps,
+    Collection.Work calldata work,
+    bytes[] calldata file,
+    Collection.Release calldata release
+  ) external returns (Collection collection) {
+    collection = _clone(details, royaltyBps);
+    collection.initialize(address(this), msg.sender, royaltyBps, details);
+    collection.publishEdition(work, file, release);
+    collection.transferOwnership(msg.sender);
+  }
+
   function _clone(Collection.Details calldata details, uint256 royaltyBps) private returns (Collection collection) {
     collection = Collection(Clones.clone(implementation));
     emit CollectionCreated(address(collection), msg.sender, royaltyBps, details);
