@@ -1,3 +1,4 @@
+import type { Address } from "viem";
 import { edition } from "../chain/config.ts";
 import { note, noted } from "../chain/notes.ts";
 import { shared } from "../ui/shared.ts";
@@ -20,13 +21,13 @@ export const put = (keys: string[]) => change([...new Set([...cart.get(), ...key
 export const toggle = (key: string) => (cart.get().includes(key) ? drop([key]) : put([key]));
 
 /** What is in the cart, split into what can still be bought and what someone else was faster with. */
-export function sortCart(state: State, keys: string[], now: number, me?: string) {
+export function sortCart(state: State, keys: string[], now: number, me?: Address) {
   const good: Piece[] = [];
   const gone: Piece[] = [];
   for (const key of keys) {
     const [collection, id] = key.split("/") as [string, string];
     const piece = state.piece(collection, id);
-    if (piece) (liveListing(state, piece, now) && piece.owner !== me ? good : gone).push(piece);
+    if (piece) (liveListing(state, piece, now, me) && piece.owner !== me ? good : gone).push(piece);
   }
   return { good, gone };
 }

@@ -1,6 +1,6 @@
 import { deployment, lower } from "../chain/config.ts";
 import { HOME } from "../site.ts";
-import type { Collection, Piece, State } from "./state.ts";
+import type { Collection, Item, State } from "./state.ts";
 
 const ART = `${HOME}art/`;
 
@@ -12,9 +12,9 @@ export function slugOf(collection: Collection): string {
 
 export const pathOf = (collection: Collection) => `/c/${slugOf(collection)}`;
 
-export function piecePath(state: State, piece: Pick<Piece, "collection" | "id">) {
-  const collection = state.collections.get(piece.collection);
-  return `/c/${collection ? slugOf(collection) : piece.collection}/${piece.id}`;
+export function itemPath(state: State, item: Pick<Item, "collection" | "id">) {
+  const collection = state.collections.get(item.collection);
+  return `/c/${collection ? slugOf(collection) : item.collection}/${item.id}`;
 }
 
 export function findCollection(state: State, slug: string): Collection | undefined {
