@@ -1,7 +1,7 @@
 import { useState } from "react";
 import { useWallet } from "../chain/wallet.ts";
 import { useCard } from "../market/cards.ts";
-import { pathOf, piecePath } from "../market/paths.ts";
+import { itemPath, pathOf } from "../market/paths.ts";
 import type { Running } from "../market/queries.ts";
 import { phaseOf, type State, topBid } from "../market/state.ts";
 import { awake } from "../ui/Alive.tsx";
@@ -32,7 +32,7 @@ function Lot({ state, lot: { piece, auction } }: { state: State; lot: Running })
   const me = useWallet().address;
   const now = useSecond();
   const collection = state.collections.get(piece.collection)!;
-  const path = piecePath(state, piece);
+  const path = itemPath(state, piece);
   const top = topBid(auction);
   const leave = () => takeOff(`room|${piece.key}`);
   return (

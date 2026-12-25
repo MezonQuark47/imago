@@ -3,8 +3,9 @@ import { CLOSEUPS } from "../butterfly/closeups.ts";
 import type { Life, Spot } from "../butterfly/life.ts";
 import { type Place, placeUnder, pointOf, reach, type Stand, standAt } from "../butterfly/portrait.ts";
 import { type Card, houseOf, quickCard } from "../market/cards.ts";
-import { piecePath } from "../market/paths.ts";
-import { liveListing, type Piece, type State } from "../market/state.ts";
+import { itemPath } from "../market/paths.ts";
+import { askOf } from "../market/queries.ts";
+import { isEdition, type Item, type Piece, type State } from "../market/state.ts";
 import { Alive } from "../ui/Alive.tsx";
 import { Art, Icon, Price, shapeOf, wallOf } from "../ui/bits.tsx";
 import { Link, usePlace } from "../ui/router.tsx";
@@ -30,13 +31,13 @@ const aimOf = (view: number): Aim => ({ place: { part: CLOSEUPS[view]!.part, sid
 const pieceFrom = (state: State, folder: string, id: number) => [...state.collections.values()].find((c) => houseOf(c)?.folder === folder)?.pieces.get(String(id));
 
 /** The work itself: a living butterfly on the open wall, or a picture hanging on it. */
-export function Picture({ state, card, piece, now }: { state: State; card: Card; piece: Piece; now: number }) {
+export function Picture({ state, card, piece, now }: { state: State; card: Card; piece: Item; now: number }) {
   const { portrait } = card;
   if (portrait && !portrait.near) return <Living key="living" state={state} card={card} piece={piece} now={now} />;
   return <Framed key={piece.key} state={state} card={card} piece={piece} />;
 }
 
-function Framed({ state, card, piece }: { state: State; card: Card; piece: Piece }) {
+function Framed({ state, card, piece }: { state: State; card: Card; piece: Item }) {
   const spot = useRef<HTMLDivElement>(null);
   const [life, setLife] = useState<Life>();
   const [shape, setShape] = useState(() => shapeOf(card.large));
@@ -56,14 +57,14 @@ function Framed({ state, card, piece }: { state: State; card: Card; piece: Piece
   return (
     <>
       <ViewTransition name={`art-${piece.key}`} share="fly" default="none">
-        <div ref={spot} className={plain ? "item-spot framed plain" : "item-spot framed"} style={{ "--shape": shape } as object} onClick={plain ? () => setFull(true) : undefined} {...turn}>
+        <div ref={spot} className={`item-spot framed ${plain ? "plain" : ""} ${isEdition(piece) ? "several" : ""}`} style={{ "--shape": shape } as object} onClick={plain ? () => setFull(true) : undefined} {...turn}>
           <Art card={card} size="large" eager onReady={() => setShape(shapeOf(card.large))} />
           {portrait && <Alive key={portrait.key} portrait={portrait} spot={spot} entrance="wake" wait={480} onReady={setLife} />}
         </div>
       </ViewTransition>
       {whole && (
         <div className="item-hint">
-          <Link to={piecePath(state, whole)} className="whole" onClick={() => arrival.set(Number(piece.id) - 1)}><Icon name="back" /> See all of {quickCard(state, whole).name}</Link>
+          <Link to={itemPath(state, whole)} className="whole" onClick={() => arrival.set(Number(piece.id) - 1)}><Icon name="back" /> See all of {quickCard(state, whole).name}</Link>
           <p>Move the pointer to move the light</p>
         </div>
       )}
@@ -89,7 +90,7 @@ function Full({ card, onClose }: { card: Card; onClose: () => void }) {
   );
 }
 
-function Living({ state, card, piece, now }: { state: State; card: Card; piece: Piece; now: number }) {
+function Living({ state, card, piece, now }: { state: State; card: Card; piece: Item; now: number }) {
   const portrait = card.portrait!;
   const { go } = usePlace();
   const spot = useRef<HTMLDivElement>(null);
@@ -107,7 +108,7 @@ function Living({ state, card, piece, now }: { state: State; card: Card; piece: 
   const press = useRef<{ x: number; y: number; far: boolean }>(undefined);
 
   const found = useMemo(() => CLOSEUPS.flatMap((view, i) => {
-    const one = String(view.of) === piece.id ? pieceFrom(state, "under-glass", i + 1) : undefined;
+    const one = piece === pieceFrom(state, "kaleidoscope", view.of) ? pieceFrom(state, "under-glass", i + 1) : undefined;
     return one ? [{ view: i, piece: one, card: quickCard(state, one) }] : [];
   }), [state, piece]);
 
@@ -214,7 +215,7 @@ function Living({ state, card, piece, now }: { state: State; card: Card; piece: 
     await new Promise((done) => setTimeout(done, calm.matches ? 0 : LASTS + 60));
     toFrame();
     await new Promise((done) => setTimeout(done, calm.matches ? 0 : FRAMES));
-    go(piecePath(state, to));
+    go(itemPath(state, to));
   };
 
   const under = (event: PointerEvent<HTMLElement>) => {
@@ -274,11 +275,11 @@ function Living({ state, card, piece, now }: { state: State; card: Card; piece: 
       {life && (
         <ul ref={marks} className={near ? "marks away" : "marks"}>
           {found.map(({ view, piece: one, card: { name } }) => {
-            const listing = liveListing(state, one, now);
+            const price = askOf(state, one, now);
             return (
               <li key={one.key} data-view={view}>
                 <button type="button" onClick={() => void follow(view, one)}>
-                  <span className="name-tag"><b>{name}</b>{listing ? <Price value={listing.price} /> : "This place is a piece too"}</span>
+                  <span className="name-tag"><b>{name}</b>{price !== undefined ? <Price value={price} /> : "This place is a piece too"}</span>
                 </button>
               </li>
             );
